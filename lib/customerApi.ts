@@ -2,7 +2,7 @@ import { isDemoPreviewSession } from "./demo-preview";
 
 const API_ROOT = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/api\/v1\/?$/, "");
 const CUSTOMER_API = `${API_ROOT}/api/customer`;
-const TOKEN_KEY = "customer_auth_token";
+const SESSION_HINT_KEY = "soju_customer_signed_in";
 
 export type CustomerProfile = {
   id: number;
@@ -15,11 +15,46 @@ export type CustomerProfile = {
 };
 export type CustomerCartItem = { productId: number; nama?: string; varian: string; jumlah: number; catatan: string; harga?: number; satuan?: string; gambar?: string | null };
 
+// Non-sensitive UI state hint only; JWT access & refresh tokens live in HttpOnly cookies.
 export const customerToken = {
-  get: () => typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => { if (typeof window !== "undefined") localStorage.setItem(TOKEN_KEY, token); },
-  clear: () => { if (typeof window !== "undefined") localStorage.removeItem(TOKEN_KEY); },
+  get: () => (typeof window === "undefined" ? null : localStorage.getItem(SESSION_HINT_KEY)),
+  set: (_token: string) => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("customer_auth_token");
+      localStorage.setItem(SESSION_HINT_KEY, "1");
+    }
+  },
+  clear: () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("customer_auth_token");
+      localStorage.removeItem(SESSION_HINT_KEY);
+    }
+  },
 };
+
+let customerRefreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshCustomerSession(): Promise<boolean> {
+  if (customerRefreshInFlight) return customerRefreshInFlight;
+  customerRefreshInFlight = fetch(`${CUSTOMER_API}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  })
+    .then((res) => {
+      if (res.ok) {
+        customerToken.set("1");
+        return true;
+      }
+      customerToken.clear();
+      return false;
+    })
+    .catch(() => false)
+    .finally(() => {
+      customerRefreshInFlight = null;
+    });
+  return customerRefreshInFlight;
+}
 
 async function request<T>(path: string, options: RequestInit = {}, requiresAuth = true): Promise<T> {
   if (isDemoPreviewSession()) {
@@ -96,10 +131,22 @@ async function request<T>(path: string, options: RequestInit = {}, requiresAuth 
       return { success: true, data: orders.find((order: any) => Number(order.id) === id) || null } as T;
     }
   }
-  const token = customerToken.get();
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(options.headers as Record<string, string> | undefined) };
-  if (requiresAuth && token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${CUSTOMER_API}${path}`, { ...options, headers });
+  let response = await fetch(`${CUSTOMER_API}${path}`, {
+    ...options,
+    credentials: "include",
+    headers,
+  });
+  if (response.status === 401 && requiresAuth && path !== "/auth/refresh") {
+    const refreshed = await tryRefreshCustomerSession();
+    if (refreshed) {
+      response = await fetch(`${CUSTOMER_API}${path}`, {
+        ...options,
+        credentials: "include",
+        headers,
+      });
+    }
+  }
   const body = await response.json().catch(() => ({ message: "Terjadi kesalahan" }));
   if (!response.ok) {
     if (response.status === 401 && requiresAuth) customerToken.clear();
@@ -111,16 +158,24 @@ async function request<T>(path: string, options: RequestInit = {}, requiresAuth 
 export const customerApi = {
   isAuthenticated: () => isDemoPreviewSession() || Boolean(customerToken.get()),
   register: async (data: { nama: string; email: string; noTelepon: string; alamat: string; password: string }) => {
-    const result = await request<{ success: boolean; data: { token: string; customer: CustomerProfile } }>("/auth/daftar", { method: "POST", body: JSON.stringify(data) }, false);
-    customerToken.set(result.data.token);
+    const result = await request<{ success: boolean; data: { token: string; refreshToken?: string; customer: CustomerProfile } }>("/auth/daftar", { method: "POST", body: JSON.stringify(data) }, false);
+    customerToken.set("1");
     return result;
   },
   login: async (email: string, password: string) => {
-    const result = await request<{ success: boolean; data: { token: string; customer: CustomerProfile } }>("/auth/masuk", { method: "POST", body: JSON.stringify({ email, password }) }, false);
-    customerToken.set(result.data.token);
+    const result = await request<{ success: boolean; data: { token: string; refreshToken?: string; customer: CustomerProfile } }>("/auth/masuk", { method: "POST", body: JSON.stringify({ email, password }) }, false);
+    customerToken.set("1");
     return result;
   },
-  logout: () => customerToken.clear(),
+  logout: () => {
+    customerToken.clear();
+    if (!isDemoPreviewSession()) {
+      void fetch(`${CUSTOMER_API}/auth/keluar`, {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => undefined);
+    }
+  },
   forgotPassword: (email: string) =>
     request<{ success: boolean; data: null; message?: string }>(
       "/auth/lupa-password",

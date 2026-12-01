@@ -167,14 +167,28 @@ const SEED: DemoStore = {
   nextId: 500,
 };
 
+const DEMO_PREVIEW_ALLOWED =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ALLOW_DEMO_PREVIEW === "true";
+
 export function isDemoPreviewSession(): boolean {
+  if (!DEMO_PREVIEW_ALLOWED) return false;
   return typeof window !== "undefined" && window.localStorage.getItem(DEMO_MODE_KEY) === "1";
 }
 
 export function setDemoPreviewSession(enabled: boolean): void {
   if (typeof window === "undefined") return;
-  if (enabled) window.localStorage.setItem(DEMO_MODE_KEY, "1");
-  else window.localStorage.removeItem(DEMO_MODE_KEY);
+  if (enabled && !DEMO_PREVIEW_ALLOWED) {
+    window.localStorage.removeItem(DEMO_MODE_KEY);
+    return;
+  }
+  if (enabled) {
+    window.localStorage.setItem(DEMO_MODE_KEY, "1");
+    document.cookie = "soju_demo_preview=1; Path=/; SameSite=Lax";
+  } else {
+    window.localStorage.removeItem(DEMO_MODE_KEY);
+    document.cookie = "soju_demo_preview=; Path=/; Max-Age=0; SameSite=Lax";
+  }
   window.dispatchEvent(new Event("soju-demo-mode-change"));
 }
 

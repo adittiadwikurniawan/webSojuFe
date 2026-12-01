@@ -1,41 +1,57 @@
 import { getDemoExportRows, getDemoFreeTable, handleDemoPreviewRequest, isDemoPreviewSession } from './demo-preview';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
+const ADMIN_SESSION_HINT_KEY = 'soju_admin_signed_in';
 
-// Token management
-const getToken = (): string | null => {
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('auth_token');
-  }
-  return null;
-};
-
-const setToken = (token: string): void => {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('auth_token', token);
+// Non-sensitive UI hint only; JWT access & refresh tokens live exclusively in HttpOnly cookies.
+const setAdminSessionHint = (signedIn: boolean): void => {
+  if (typeof window === 'undefined') return;
+  window.localStorage.removeItem('auth_token');
+  if (signedIn) {
+    window.localStorage.setItem(ADMIN_SESSION_HINT_KEY, '1');
+  } else {
+    window.localStorage.removeItem(ADMIN_SESSION_HINT_KEY);
   }
 };
 
-const clearToken = (): void => {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem('auth_token');
-  }
-};
+let adminRefreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshAdminSession(): Promise<boolean> {
+  if (adminRefreshInFlight) return adminRefreshInFlight;
+  adminRefreshInFlight = fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  })
+    .then((res) => {
+      if (res.ok) {
+        setAdminSessionHint(true);
+        return true;
+      }
+      setAdminSessionHint(false);
+      return false;
+    })
+    .catch(() => false)
+    .finally(() => {
+      adminRefreshInFlight = null;
+    });
+  return adminRefreshInFlight;
+}
 
 type ApiRequestOptions = RequestInit & {
   requiresAuth?: boolean;
+  _retried?: boolean;
 };
 
-// Generic API request function
+// Generic API request function (HttpOnly Cookie Auth + automatic single-flight refresh)
 async function apiRequest<T>(
   endpoint: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
-  const { requiresAuth = true, ...fetchOptions } = options;
+  const { requiresAuth = true, _retried = false, ...fetchOptions } = options;
 
   if (isDemoPreviewSession()) {
     return handleDemoPreviewRequest<T>(endpoint, fetchOptions);
   }
-  const token = requiresAuth ? getToken() : null;
   const url = `${API_BASE_URL}${endpoint}`;
 
   const headers: Record<string, string> = {
@@ -43,21 +59,23 @@ async function apiRequest<T>(
     ...(fetchOptions.headers as Record<string, string>),
   };
 
-  if (requiresAuth && token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
   const response = await fetch(url, {
     ...fetchOptions,
+    credentials: 'include',
     headers,
   });
 
   if (!response.ok) {
-    // Handle 401 globally on authenticated requests: clear stale token and redirect to login
+    if (requiresAuth && response.status === 401 && !_retried && endpoint !== '/auth/refresh') {
+      const refreshed = await tryRefreshAdminSession();
+      if (refreshed) {
+        return apiRequest<T>(endpoint, { ...options, _retried: true });
+      }
+    }
+
     if (requiresAuth && response.status === 401 && typeof window !== 'undefined') {
-      clearToken();
+      setAdminSessionHint(false);
       window.location.href = '/login';
-      // Return a never-resolving promise so callers don't see a confusing error
       return new Promise<never>(() => {});
     }
     const error = await response.json().catch(() => ({ message: 'An error occurred' }));
@@ -69,19 +87,25 @@ async function apiRequest<T>(
 
 // Auth API
 export const authApi = {
+  isAuthenticated: () =>
+    isDemoPreviewSession() ||
+    (typeof window !== 'undefined' && window.localStorage.getItem(ADMIN_SESSION_HINT_KEY) === '1'),
+
   login: async (email: string, password: string) => {
-    const response = await apiRequest<{ success: boolean; data: { token: string; user: any } }>('/auth/login', {
+    const response = await apiRequest<{ success: boolean; data: { token: string; refreshToken?: string; user: any } }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
       requiresAuth: false,
     });
     
-    if (response.success && response.data.token) {
-      setToken(response.data.token);
+    if (response.success) {
+      setAdminSessionHint(true);
     }
     
     return response;
   },
+
+  refresh: tryRefreshAdminSession,
 
   getMe: async () => {
     return apiRequest<{ success: boolean; data: any }>('/auth/me');
@@ -103,7 +127,13 @@ export const authApi = {
     }),
 
   logout: () => {
-    clearToken();
+    setAdminSessionHint(false);
+    if (!isDemoPreviewSession()) {
+      void fetch(`${API_BASE_URL}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => undefined);
+    }
   },
 };
 
@@ -435,9 +465,11 @@ export const reportsApi = {
     if (filters?.jenis_transaksi_id) params.append('jenis_transaksi_id', filters.jenis_transaksi_id.toString());
     if (filters?.tanggal_mulai) params.append('tanggal_mulai', filters.tanggal_mulai);
     if (filters?.tanggal_selesai) params.append('tanggal_selesai', filters.tanggal_selesai);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const url = `${API_BASE_URL}/reports/export/transactions?${params}`;
-    const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetch(url, { credentials: 'include' });
+    if (response.status === 401 && (await tryRefreshAdminSession())) {
+      response = await fetch(url, { credentials: 'include' });
+    }
     if (!response.ok) throw new Error('Export gagal');
     const blob = await response.blob();
     const link = document.createElement('a');
@@ -463,9 +495,11 @@ export const reportsApi = {
       URL.revokeObjectURL(link.href);
       return;
     }
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const url = `${API_BASE_URL}/reports/export/free-table/${tableId}`;
-    const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetch(url, { credentials: 'include' });
+    if (response.status === 401 && (await tryRefreshAdminSession())) {
+      response = await fetch(url, { credentials: 'include' });
+    }
     if (!response.ok) throw new Error('Export gagal');
     const blob = await response.blob();
     const link = document.createElement('a');

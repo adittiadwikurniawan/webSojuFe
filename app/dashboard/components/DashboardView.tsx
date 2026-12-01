@@ -28,11 +28,6 @@ export function DashboardView() {
   const [incidentId, setIncidentId] = useState("INC-00000000-0000");
 
   useEffect(() => {
-    if (!isDemoPreviewSession() && !localStorage.getItem("auth_token")) {
-      router.push("/login");
-      return;
-    }
-
     async function fetchData() {
       try {
         const [summaryRes, trendRes, sourcesRes] = await Promise.all([

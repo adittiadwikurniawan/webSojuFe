@@ -33,10 +33,6 @@ export function ProfileView() {
   });
 
   useEffect(() => {
-    if (!isDemoPreviewSession() && !localStorage.getItem("auth_token")) {
-      router.push("/login");
-      return;
-    }
     async function fetchUser() {
       try {
         const res = await api.auth.getMe();
