@@ -16,7 +16,7 @@ type ChatMessageItemProps = {
   onEdit: (text: string) => void;
   onPickCommand: (cmd: string) => void;
   onConfirmDraft: (messageId: string, draft: AiActionDraft) => void;
-  onCorrectDraft: (draft: AiActionDraft) => void;
+  onCorrectDraft: (messageId: string, draft: AiActionDraft) => void;
 };
 
 function routeBadge(routePath: AiRoutePath | null | undefined): { label: string; className: string } | null {
@@ -164,7 +164,7 @@ export function ChatMessageItem({
                 draft={draft}
                 execution={draftStates[draftKey]}
                 onConfirm={(d) => onConfirmDraft(m.id, d)}
-                onCorrect={onCorrectDraft}
+                onCorrect={(d) => onCorrectDraft(m.id, d)}
               />
             );
           })}

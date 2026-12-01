@@ -16,7 +16,7 @@ type ChatThreadProps = {
   onEdit: (text: string) => void;
   onPickCommand: (cmd: string) => void;
   onConfirmDraft: (messageId: string, draft: AiActionDraft) => void;
-  onCorrectDraft: (draft: AiActionDraft) => void;
+  onCorrectDraft: (messageId: string, draft: AiActionDraft) => void;
   scrollRef: RefObject<HTMLDivElement | null>;
 };
 

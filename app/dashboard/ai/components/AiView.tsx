@@ -16,6 +16,7 @@ import { ChatThread } from "./ChatThread";
 import { CommandChips } from "./CommandChips";
 import { ConversationList } from "./ConversationList";
 import { DocumentUploadModal } from "./DocumentUploadModal";
+import { DraftEditModal } from "./DraftEditModal";
 import { KnowledgeManagerModal } from "./KnowledgeManagerModal";
 import { QuickPrompts } from "./QuickPrompts";
 import { quickPrompts, suggestionChips } from "./constants";
@@ -66,6 +67,10 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeChip, setActiveChip] = useState<string>("");
   const [draftStates, setDraftStates] = useState<Record<string, DraftExecutionState>>({});
+  const [editingDraft, setEditingDraft] = useState<{
+    messageId: string;
+    draft: AiActionDraft;
+  } | null>(null);
 
   const [isReindexing, setIsReindexing] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -313,7 +318,11 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
     setMobileHistoryOpen(false);
   };
 
-  const handleConfirmDraft = async (messageId: string, draft: AiActionDraft) => {
+  const handleConfirmDraft = async (
+    messageId: string,
+    draft: AiActionDraft,
+    throwOnError = false
+  ) => {
     const draftKey = `${messageId}:${draft.id}`;
     const current = draftStates[draftKey]?.status ?? "idle";
     if (!draft.isReadyToConfirm || current === "saving" || current === "saved") {
@@ -367,10 +376,50 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
         isProductDraft ? "Gagal menyimpan produk" : "Gagal menyimpan transaksi",
         { description: errorMessage }
       );
+      if (throwOnError) {
+        throw new Error(errorMessage);
+      }
     }
   };
 
-  const handleCorrectDraft = (draft: AiActionDraft) => {
+  const handleCorrectDraft = (messageId: string, draft: AiActionDraft) => {
+    setEditingDraft({ messageId, draft });
+  };
+
+  const handleApplyDraftEdits = (messageId: string, updatedDraft: AiActionDraft) => {
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== messageId || !msg.actions) return msg;
+        return {
+          ...msg,
+          actions: msg.actions.map((item) => (item.id === updatedDraft.id ? updatedDraft : item)),
+        };
+      })
+    );
+    const draftKey = `${messageId}:${updatedDraft.id}`;
+    setDraftStates((prev) => {
+      if (!prev[draftKey] || prev[draftKey].status === "saved") return prev;
+      return { ...prev, [draftKey]: { status: "idle" } };
+    });
+    toast.info("Draf diperbarui", {
+      description: "Data sudah lengkap — klik tombol simpan pada kartu untuk konfirmasi.",
+    });
+  };
+
+  const handleApplyAndConfirmDraft = async (messageId: string, updatedDraft: AiActionDraft) => {
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== messageId || !msg.actions) return msg;
+        return {
+          ...msg,
+          actions: msg.actions.map((item) => (item.id === updatedDraft.id ? updatedDraft : item)),
+        };
+      })
+    );
+    await handleConfirmDraft(messageId, updatedDraft, true);
+  };
+
+  const handleFallbackChatCorrection = (draft: AiActionDraft) => {
     setInput(`Koreksi draf "${draft.title}": `);
   };
 
@@ -505,6 +554,21 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
           onReindex={handleReindex}
           onOpenUploadModal={() => setUploadModalOpen(true)}
           onChanged={loadAiStatus}
+        />
+      )}
+
+      {editingDraft && (
+        <DraftEditModal
+          draft={editingDraft.draft}
+          saving={
+            draftStates[`${editingDraft.messageId}:${editingDraft.draft.id}`]?.status === "saving"
+          }
+          onClose={() => setEditingDraft(null)}
+          onApply={(updated) => handleApplyDraftEdits(editingDraft.messageId, updated)}
+          onApplyAndConfirm={(updated) =>
+            handleApplyAndConfirmDraft(editingDraft.messageId, updated)
+          }
+          onFallbackChat={handleFallbackChatCorrection}
         />
       )}
     </>

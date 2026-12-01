@@ -102,7 +102,7 @@ export function DraftCard({ draft, execution, onConfirm, onCorrect }: DraftCardP
           <StateBanner tone="warn" title="Data draf belum lengkap">
             Mohon lengkapi informasi berikut sebelum disimpan:{" "}
             <strong className="font-bold text-ink">{draft.missingFields.join(", ")}</strong>. Klik{" "}
-            <strong className="font-bold text-ink">Koreksi</strong> untuk melengkapi melalui chat.
+            <strong className="font-bold text-ink">Lengkapi Draf</strong> untuk mengisi langsung lewat popup.
           </StateBanner>
         </div>
       )}
@@ -153,7 +153,7 @@ export function DraftCard({ draft, execution, onConfirm, onCorrect }: DraftCardP
             disabled={isSaving}
             onClick={() => onCorrect(draft)}
           >
-            {draft.correctLabel || "Koreksi"}
+            {!draft.isReadyToConfirm ? "Lengkapi Draf" : draft.correctLabel || "Koreksi"}
           </Button>
           <Button
             size="sm"
