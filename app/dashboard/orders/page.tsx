@@ -5,11 +5,14 @@ import { api } from "@/lib/api";
 
 const labels: Record<string, string> = { MENUNGGU_KONFIRMASI: "Menunggu konfirmasi", DIPROSES: "Diproses", SELESAI: "Selesai", DIBATALKAN: "Dibatalkan" };
 const paymentBadges: Record<string, { label: string; className: string }> = {
+  PAID: { label: "Lunas (Midtrans)", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   SETTLEMENT: { label: "Lunas (Midtrans)", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   PENDING: { label: "Menunggu Bayar", className: "bg-amber-50 text-amber-700 border-amber-200" },
   UNPAID: { label: "Belum Dibayar", className: "bg-amber-50 text-amber-700 border-amber-200" },
+  EXPIRED: { label: "Kedaluwarsa", className: "bg-red-50 text-red-700 border-red-200" },
   EXPIRE: { label: "Kedaluwarsa", className: "bg-red-50 text-red-700 border-red-200" },
   CANCEL: { label: "Batal Bayar", className: "bg-red-50 text-red-700 border-red-200" },
+  FAILED: { label: "Gagal Bayar", className: "bg-red-50 text-red-700 border-red-200" },
   FAILURE: { label: "Gagal Bayar", className: "bg-red-50 text-red-700 border-red-200" },
 };
 const money = (value: unknown) => `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
@@ -34,6 +37,7 @@ type CustomerOrder = {
   dibuatPada: string;
   status: string;
   paymentStatus?: string | null;
+  paymentMethod?: string | null;
   paymentType?: string | null;
   paidAt?: string | null;
   total: number | string;
@@ -78,9 +82,10 @@ export default function CustomerOrdersAdminPage() {
                     {(() => {
                       const key = String(order.paymentStatus || "UNPAID").toUpperCase();
                       const badge = paymentBadges[key] || paymentBadges.UNPAID;
+                      const method = order.paymentMethod || order.paymentType;
                       return (
                         <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
-                          {badge.label}{order.paymentType ? ` · ${order.paymentType.toUpperCase()}` : ""}
+                          {badge.label}{method ? ` · ${method.toUpperCase()}` : ""}
                         </span>
                       );
                     })()}

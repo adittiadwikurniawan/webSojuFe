@@ -160,4 +160,8 @@ export const customerApi = {
   checkout: (alamat?: string) => request<{ success: boolean; data: any; message: string }>("/checkout", { method: "POST", body: JSON.stringify({ alamat }) }),
   getOrders: () => request<{ success: boolean; data: any[] }>("/pesanan"),
   getOrder: (id: number) => request<{ success: boolean; data: any }>(`/pesanan/${id}`),
+  syncOrderPayment: (id: number) =>
+    request<{ success: boolean; data: any; message?: string }>(`/pesanan/${id}/sync-payment`, {
+      method: "POST",
+    }),
 };
