@@ -727,6 +727,39 @@ export interface AiUploadDocumentResponse {
   };
 }
 
+export type AiTonePreset = 'ramah_profesional' | 'ringkas' | 'formal';
+
+export interface AiPersonaConfig {
+  tone: AiTonePreset;
+  customInstructions: string;
+  updatedAt: string | null;
+}
+
+export interface AiDocumentListItem {
+  id: number;
+  title: string;
+  sourceType: AiDocumentSourceType;
+  sourceRef: string | null;
+  roleScope: AiRoleScope;
+  aktif: boolean;
+  chunkCount: number;
+  contentPreview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiSystemStatus {
+  provider: 'gemini' | 'openrouter';
+  generationModel: string;
+  embeddingModel: string;
+  keyLoaded: boolean;
+  documentsCount: number;
+  chunksCount: number;
+  expectedEmbeddingDim: number;
+  detectedEmbeddingDim: number | null;
+  needsReindex: boolean;
+}
+
 export const aiApi = {
   chat: (payload: AiChatRequest) =>
     apiRequest<{ success: boolean; data: AiChatResponse; message?: string }>('/ai/chat', {
@@ -746,10 +779,16 @@ export const aiApi = {
   getConversation: (id: number) =>
     apiRequest<{ success: boolean; data: AiConversationDetail }>(`/ai/conversations/${id}`),
 
+  getStatus: () =>
+    apiRequest<{ success: boolean; data: AiSystemStatus }>('/ai/status'),
+
   reindex: () =>
     apiRequest<{ success: boolean; data: AiReindexResponse; message?: string }>('/ai/reindex', {
       method: 'POST',
     }),
+
+  getDocuments: () =>
+    apiRequest<{ success: boolean; data: AiDocumentListItem[] }>('/ai/documents'),
 
   uploadDocument: (payload: AiUploadDocumentPayload) =>
     apiRequest<{ success: boolean; data: AiUploadDocumentResponse; message?: string }>(
@@ -759,6 +798,23 @@ export const aiApi = {
         body: JSON.stringify(payload),
       }
     ),
+
+  deleteDocument: (id: number) =>
+    apiRequest<{ success: boolean; data: { id: number; title: string }; message?: string }>(
+      `/ai/documents/${id}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
+  getConfig: () =>
+    apiRequest<{ success: boolean; data: AiPersonaConfig }>('/ai/config'),
+
+  updateConfig: (payload: { tone: AiTonePreset; customInstructions: string }) =>
+    apiRequest<{ success: boolean; data: AiPersonaConfig; message?: string }>('/ai/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const customerOrdersApi = {

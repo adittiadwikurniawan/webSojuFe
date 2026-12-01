@@ -1,3 +1,4 @@
+import type { AiSystemStatus } from "@/lib/api";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -5,8 +6,10 @@ type AiHeaderProps = {
   isSuperAdmin: boolean;
   isReindexing: boolean;
   conversationCount: number;
+  aiStatus: AiSystemStatus | null;
   onReindex: () => void;
   onOpenUploadModal: () => void;
+  onOpenKnowledgeManager: () => void;
   onToggleHistory: () => void;
 };
 
@@ -14,10 +17,18 @@ export function AiHeader({
   isSuperAdmin,
   isReindexing,
   conversationCount,
+  aiStatus,
   onReindex,
   onOpenUploadModal,
+  onOpenKnowledgeManager,
   onToggleHistory,
 }: AiHeaderProps) {
+  const providerBadge = aiStatus
+    ? aiStatus.provider === "gemini"
+      ? `Gemini AI Studio · ${aiStatus.generationModel}`
+      : `OpenRouter · ${aiStatus.generationModel}`
+    : "Hybrid RAG Aktif";
+
   return (
     <section className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -25,9 +36,24 @@ export function AiHeader({
           <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-.03em] sm:text-[32px]">
             Asisten AI
           </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-tint px-3 py-1 text-[11px] font-extrabold uppercase tracking-[.08em] text-ok-text">
-            <span className="size-1.5 rounded-full bg-ok" />
-            Hybrid RAG Aktif
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-[.06em] ${
+              aiStatus?.needsReindex
+                ? "bg-[#fffbeb] text-[#b45309]"
+                : "bg-ok-tint text-ok-text"
+            }`}
+            title={
+              aiStatus
+                ? `${aiStatus.documentsCount} dokumen · ${aiStatus.chunksCount} chunk (${aiStatus.embeddingModel})`
+                : undefined
+            }
+          >
+            <span
+              className={`size-1.5 rounded-full ${
+                aiStatus?.needsReindex ? "bg-[#f59e0b]" : "bg-ok"
+              }`}
+            />
+            {providerBadge}
           </span>
         </div>
         <p className="text-[13.5px] text-body">
@@ -56,6 +82,15 @@ export function AiHeader({
 
         {isSuperAdmin && (
           <>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="settings"
+              onClick={onOpenKnowledgeManager}
+              disabled={isReindexing}
+            >
+              Kelola AI
+            </Button>
             <Button
               size="sm"
               variant="secondary"

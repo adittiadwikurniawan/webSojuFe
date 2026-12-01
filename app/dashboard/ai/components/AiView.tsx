@@ -6,6 +6,7 @@ import {
   type AiActionDraft,
   type AiConversationSummary,
   type AiMessageDto,
+  type AiSystemStatus,
   type AiUploadDocumentPayload,
 } from "@/lib/api";
 import { useToast } from "@/components/feedback/ToastProvider";
@@ -15,6 +16,7 @@ import { ChatThread } from "./ChatThread";
 import { CommandChips } from "./CommandChips";
 import { ConversationList } from "./ConversationList";
 import { DocumentUploadModal } from "./DocumentUploadModal";
+import { KnowledgeManagerModal } from "./KnowledgeManagerModal";
 import { QuickPrompts } from "./QuickPrompts";
 import { quickPrompts, suggestionChips } from "./constants";
 import type { ChatMessage, DraftExecutionState } from "./types";
@@ -67,7 +69,18 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
 
   const [isReindexing, setIsReindexing] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [knowledgeModalOpen, setKnowledgeModalOpen] = useState(false);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+  const [aiStatus, setAiStatus] = useState<AiSystemStatus | null>(null);
+
+  const loadAiStatus = useCallback(async () => {
+    try {
+      const res = await api.ai.getStatus();
+      if (res.data) setAiStatus(res.data);
+    } catch {
+      // Abaikan jika backend belum menyertakan endpoint status
+    }
+  }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -118,6 +131,7 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
 
   useEffect(() => {
     let active = true;
+    void loadAiStatus();
     api.auth
       .getMe()
       .then((res) => {
@@ -168,7 +182,7 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
     return () => {
       active = false;
     };
-  }, [initialInput, toast]);
+  }, [initialInput, loadAiStatus, toast]);
 
   const send = async (text: string, skipUserMessage = false) => {
     const trimmed = text.trim();
@@ -369,6 +383,7 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
       toast.success("Reindex pengetahuan AI selesai", {
         description: `${summary.documentsProcessed} dokumen diproses menjadi ${summary.chunksCreated} potongan indeks.`,
       });
+      await loadAiStatus();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Gagal menjalankan reindex basis pengetahuan AI.";
@@ -387,6 +402,7 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
         description: `"${res.data.document.title}" ditambahkan (${res.data.indexing.chunksCreated} potongan indeks).`,
       });
       setUploadModalOpen(false);
+      await loadAiStatus();
     } finally {
       setIsUploadingDoc(false);
     }
@@ -399,8 +415,10 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
           isSuperAdmin={isSuperAdmin}
           isReindexing={isReindexing}
           conversationCount={conversations.length}
+          aiStatus={aiStatus}
           onReindex={() => void handleReindex()}
           onOpenUploadModal={() => setUploadModalOpen(true)}
+          onOpenKnowledgeManager={() => setKnowledgeModalOpen(true)}
           onToggleHistory={() => setMobileHistoryOpen((prev) => !prev)}
         />
 
@@ -476,6 +494,17 @@ export function AiView({ initialInput = "" }: { initialInput?: string }) {
           submitting={isUploadingDoc}
           onClose={() => setUploadModalOpen(false)}
           onSubmit={handleUploadDocument}
+        />
+      )}
+
+      {isSuperAdmin && knowledgeModalOpen && (
+        <KnowledgeManagerModal
+          aiStatus={aiStatus}
+          isReindexing={isReindexing}
+          onClose={() => setKnowledgeModalOpen(false)}
+          onReindex={handleReindex}
+          onOpenUploadModal={() => setUploadModalOpen(true)}
+          onChanged={loadAiStatus}
         />
       )}
     </>
