@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { AiActionDraft } from "@/lib/api";
 import { StateBanner } from "@/components/feedback/StateBanner";
 import { Button } from "./Button";
+import { humanizeMissingField } from "./DraftEditModal";
 import { Icon } from "./Icon";
 import type { DraftExecutionState } from "./types";
 
@@ -101,8 +102,10 @@ export function DraftCard({ draft, execution, onConfirm, onCorrect }: DraftCardP
         <div className="px-4 pb-4">
           <StateBanner tone="warn" title="Data draf belum lengkap">
             Mohon lengkapi informasi berikut sebelum disimpan:{" "}
-            <strong className="font-bold text-ink">{draft.missingFields.join(", ")}</strong>. Klik{" "}
-            <strong className="font-bold text-ink">Lengkapi Draf</strong> untuk mengisi langsung lewat popup.
+            <strong className="font-bold text-ink">
+              {draft.missingFields.map(humanizeMissingField).join(", ")}
+            </strong>
+            . Klik <strong className="font-bold text-ink">Lengkapi Draf</strong> untuk mengisi langsung lewat popup.
           </StateBanner>
         </div>
       )}

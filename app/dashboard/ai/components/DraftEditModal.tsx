@@ -23,8 +23,43 @@ type DraftEditModalProps = {
   onFallbackChat: (draft: AiActionDraft) => void;
 };
 
+const FIELD_LABELS: Record<string, string> = {
+  nama_barang: "Nama Barang",
+  namabarang: "Nama Barang",
+  harga_default: "Harga Jual Default",
+  hargadefault: "Harga Jual Default",
+  kode: "Kode Produk",
+  satuan: "Satuan",
+  nominal: "Nominal",
+  tanggal: "Tanggal",
+  jenis_transaksi_id: "Jenis Transaksi",
+  jenistransaksiid: "Jenis Transaksi",
+  detail: "Keterangan",
+  jenis_kas: "Metode / Kas",
+  jeniskas: "Metode / Kas",
+};
+
+export function humanizeMissingField(field: string): string {
+  const key = field.trim().toLowerCase();
+  return FIELD_LABELS[key] || field.replace(/_/g, " ");
+}
+
 function formatRupiah(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString("id-ID")}`;
+}
+
+function formatThousandInput(rawDigits: string): string {
+  const digits = rawDigits.replace(/\D/g, "");
+  if (!digits) return "";
+  const normalized = digits.replace(/^0+(?=\d)/, "");
+  return Number(normalized).toLocaleString("id-ID");
+}
+
+function parseThousandInput(formatted: string): number {
+  const digits = formatted.replace(/\D/g, "");
+  if (!digits) return 0;
+  const num = Number(digits);
+  return Number.isFinite(num) ? num : 0;
 }
 
 function todayIso(): string {
@@ -57,11 +92,21 @@ function readNumber(payload: Record<string, unknown>, ...keys: string[]): number
   return 0;
 }
 
-const INPUT_CLASS =
-  "w-full rounded-xl border border-line bg-field px-3.5 py-2.5 text-[13.5px] font-medium text-ink outline-none transition-all placeholder:text-faint focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15";
+const CHEVRON_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23737687' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`;
 
-const SATUAN_PRESETS = ["pcs", "pack", "box", "porsi", "botol", "kg", "gram"];
-const KAS_OPTIONS = ["TUNAI", "QRIS", "TRANSFER"];
+const BASE_FIELD =
+  "w-full rounded-input border border-line/70 bg-field px-3.5 text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-faint transition focus:border-brand focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60";
+
+const INPUT_CLASS = `${BASE_FIELD} h-11`;
+const SELECT_CLASS = `${BASE_FIELD} h-11 appearance-none bg-[length:16px_16px] bg-[right_14px_center] bg-no-repeat pr-10 cursor-pointer`;
+const TEXTAREA_CLASS = `${BASE_FIELD} min-h-[88px] resize-none py-3`;
+
+const SATUAN_PRESETS = ["pcs", "pack", "box", "porsi", "botol", "kg", "gram"] as const;
+const KAS_OPTIONS = [
+  { value: "TUNAI", label: "Tunai (Kas)" },
+  { value: "QRIS", label: "QRIS / Midtrans" },
+  { value: "TRANSFER", label: "Transfer Bank" },
+] as const;
 
 export function DraftEditModal({
   draft,
@@ -76,6 +121,11 @@ export function DraftEditModal({
   const payload = (draft.payload ?? {}) as Record<string, unknown>;
   const missingSet = new Set(draft.missingFields.map((f) => f.toLowerCase()));
 
+  const initialSatuan = readString(payload, "satuan") || "pcs";
+  const isPresetSatuan = (SATUAN_PRESETS as readonly string[]).includes(
+    initialSatuan.toLowerCase()
+  );
+
   // Product fields
   const [namaBarang, setNamaBarang] = useState(() =>
     readString(payload, "nama_barang", "namaBarang")
@@ -83,11 +133,16 @@ export function DraftEditModal({
   const [kodeProduk, setKodeProduk] = useState(
     () => readString(payload, "kode", "kode_produk") || `PRD${String(Date.now()).slice(-6)}`
   );
-  const [hargaDefault, setHargaDefault] = useState(() => {
+  const [hargaFormatted, setHargaFormatted] = useState(() => {
     const num = readNumber(payload, "harga_default", "hargaDefault");
-    return num > 0 ? String(num) : "";
+    return num > 0 ? formatThousandInput(String(Math.round(num))) : "";
   });
-  const [satuan, setSatuan] = useState(() => readString(payload, "satuan") || "pcs");
+  const [satuanSelect, setSatuanSelect] = useState<string>(
+    isPresetSatuan ? initialSatuan.toLowerCase() : "__custom__"
+  );
+  const [customSatuan, setCustomSatuan] = useState<string>(
+    isPresetSatuan ? "" : initialSatuan
+  );
   const [varian, setVarian] = useState(() => readString(payload, "varian"));
   const [deskripsi, setDeskripsi] = useState(() => readString(payload, "deskripsi"));
 
@@ -101,13 +156,13 @@ export function DraftEditModal({
     return id > 0 ? String(id) : "";
   });
   const [detail, setDetail] = useState(() => readString(payload, "detail"));
-  const [nominal, setNominal] = useState(() => {
+  const [nominalFormatted, setNominalFormatted] = useState(() => {
     const num = readNumber(payload, "nominal", "total");
-    return num > 0 ? String(num) : "";
+    return num > 0 ? formatThousandInput(String(Math.round(num))) : "";
   });
   const [jenisKas, setJenisKas] = useState(() => {
     const kas = readString(payload, "jenisKas", "jenis_kas").toUpperCase();
-    return KAS_OPTIONS.includes(kas) ? kas : "TUNAI";
+    return KAS_OPTIONS.some((o) => o.value === kas) ? kas : "TUNAI";
   });
   const [debit, setDebit] = useState(() => readString(payload, "debit"));
   const [kredit, setKredit] = useState(() => readString(payload, "kredit"));
@@ -118,6 +173,8 @@ export function DraftEditModal({
   const [submittingNow, setSubmittingNow] = useState(false);
 
   const busy = saving || submittingNow;
+  const parsedHarga = parseThousandInput(hargaFormatted);
+  const parsedNominal = parseThousandInput(nominalFormatted);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -163,8 +220,8 @@ export function DraftEditModal({
     if (isProductDraft) {
       const cleanNama = namaBarang.trim();
       const cleanKode = kodeProduk.trim() || `PRD${String(Date.now()).slice(-6)}`;
-      const parsedHarga = Number(hargaDefault);
-      const cleanSatuan = satuan.trim() || "pcs";
+      const finalSatuan =
+        satuanSelect === "__custom__" ? customSatuan.trim() || "pcs" : satuanSelect;
       const cleanVarian = varian.trim() || null;
       const cleanDeskripsi = deskripsi.trim() || null;
 
@@ -172,8 +229,8 @@ export function DraftEditModal({
         setFormError("Nama barang wajib diisi.");
         return null;
       }
-      if (!Number.isFinite(parsedHarga) || parsedHarga <= 0) {
-        setFormError("Harga default wajib lebih dari Rp 0.");
+      if (parsedHarga <= 0) {
+        setFormError("Harga jual default wajib lebih dari Rp 0.");
         return null;
       }
 
@@ -181,7 +238,7 @@ export function DraftEditModal({
         { label: "Nama Barang", value: cleanNama },
         { label: "Kode Produk", value: cleanKode },
         { label: "Harga Default", value: formatRupiah(parsedHarga) },
-        { label: "Satuan", value: cleanSatuan },
+        { label: "Satuan", value: finalSatuan },
       ];
       if (cleanVarian) {
         summaryRows.push({ label: "Varian", value: cleanVarian });
@@ -201,7 +258,7 @@ export function DraftEditModal({
             produkId: null,
             nama: cleanNama,
             jumlah: 1,
-            satuan: cleanSatuan,
+            satuan: finalSatuan,
             hargaSatuan: parsedHarga,
             subtotal: parsedHarga,
             metode: "CASH",
@@ -214,7 +271,7 @@ export function DraftEditModal({
           namaBarang: cleanNama,
           harga_default: parsedHarga,
           hargaDefault: parsedHarga,
-          satuan: cleanSatuan,
+          satuan: finalSatuan,
           varian: cleanVarian,
           deskripsi: cleanDeskripsi,
         },
@@ -226,7 +283,6 @@ export function DraftEditModal({
     // Transaction / Order draft
     const cleanTanggal = tanggal.trim();
     const parsedJenisId = Number(jenisTransaksiId);
-    const parsedNominal = Number(nominal);
     const cleanDetail = detail.trim();
     const cleanKas = jenisKas.trim().toUpperCase() || "TUNAI";
     const cleanDebit = debit.trim() || null;
@@ -240,7 +296,7 @@ export function DraftEditModal({
       setFormError("Jenis transaksi wajib dipilih.");
       return null;
     }
-    if (!Number.isFinite(parsedNominal) || parsedNominal <= 0) {
+    if (parsedNominal <= 0) {
       setFormError("Nominal transaksi wajib lebih dari Rp 0.");
       return null;
     }
@@ -362,19 +418,19 @@ export function DraftEditModal({
             {draft.missingFields.length > 0 && (
               <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900">
                 <span className="font-bold">Belum terisi dari chat:</span>{" "}
-                {draft.missingFields.join(", ")}
+                {draft.missingFields.map(humanizeMissingField).join(", ")}
               </div>
             )}
 
             {isProductDraft ? (
               <>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] font-bold text-ink">
-                      Nama Barang <span className="text-red-500">*</span>
+                    <label className="text-[13px] font-bold text-ink">
+                      Nama Barang <span className="text-bad">*</span>
                     </label>
                     {missingSet.has("nama_barang") && !namaBarang.trim() && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
                         Perlu diisi
                       </span>
                     )}
@@ -390,52 +446,70 @@ export function DraftEditModal({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-[12.5px] font-bold text-ink">
-                        Harga Jual Default (Rp) <span className="text-red-500">*</span>
+                      <label className="text-[13px] font-bold text-ink">
+                        Harga Jual Default <span className="text-bad">*</span>
                       </label>
-                      {missingSet.has("harga_default") && Number(hargaDefault) <= 0 && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
+                      {missingSet.has("harga_default") && parsedHarga <= 0 && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
                           Perlu diisi
                         </span>
                       )}
                     </div>
-                    <input
-                      type="number"
-                      min={1}
-                      step="100"
-                      placeholder="Contoh: 25000"
-                      value={hargaDefault}
-                      onChange={(e) => setHargaDefault(e.target.value)}
-                      className={INPUT_CLASS}
-                      disabled={busy}
-                    />
+                    <div className="flex h-11 items-center gap-2 rounded-input border border-line/70 bg-field pl-1.5 pr-3.5 transition focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/15">
+                      <span className="flex h-8 shrink-0 items-center rounded-lg bg-[#e8f0ff] px-2.5 text-[12px] font-extrabold text-navy">
+                        Rp
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="25.000"
+                        value={hargaFormatted}
+                        onChange={(e) => setHargaFormatted(formatThousandInput(e.target.value))}
+                        className="tabular w-full bg-transparent text-right text-[15px] font-bold text-ink outline-none placeholder:font-normal placeholder:text-faint"
+                        disabled={busy}
+                      />
+                    </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">Satuan</label>
-                    <input
-                      type="text"
-                      list="soju-satuan-presets"
-                      placeholder="pcs / pack / box"
-                      value={satuan}
-                      onChange={(e) => setSatuan(e.target.value)}
-                      className={INPUT_CLASS}
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">Satuan</label>
+                    <select
+                      value={satuanSelect}
+                      onChange={(e) => setSatuanSelect(e.target.value)}
+                      className={SELECT_CLASS}
+                      style={{ backgroundImage: CHEVRON_BG }}
                       disabled={busy}
-                    />
-                    <datalist id="soju-satuan-presets">
+                    >
                       {SATUAN_PRESETS.map((opt) => (
-                        <option key={opt} value={opt} />
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
                       ))}
-                    </datalist>
+                      <option value="__custom__">Lainnya (ketik sendiri)</option>
+                    </select>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">Kode Produk</label>
+                {satuanSelect === "__custom__" && (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">Nama Satuan Kustom</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: loyang, cup, bungkus"
+                      value={customSatuan}
+                      onChange={(e) => setCustomSatuan(e.target.value)}
+                      className={INPUT_CLASS}
+                      disabled={busy}
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">Kode Produk</label>
                     <input
                       type="text"
                       placeholder="PRD766660"
@@ -446,13 +520,13 @@ export function DraftEditModal({
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">
                       Varian <span className="font-normal text-faint">(opsional)</span>
                     </label>
                     <input
                       type="text"
-                      placeholder="Contoh: Original, Pedas, Keju"
+                      placeholder="Original, Pedas, Keju"
                       value={varian}
                       onChange={(e) => setVarian(e.target.value)}
                       className={INPUT_CLASS}
@@ -461,8 +535,8 @@ export function DraftEditModal({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[12.5px] font-bold text-ink">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[13px] font-bold text-ink">
                     Deskripsi <span className="font-normal text-faint">(opsional)</span>
                   </label>
                   <textarea
@@ -470,17 +544,17 @@ export function DraftEditModal({
                     placeholder="Keterangan singkat produk untuk katalog storefront..."
                     value={deskripsi}
                     onChange={(e) => setDeskripsi(e.target.value)}
-                    className={INPUT_CLASS + " resize-none"}
+                    className={TEXTAREA_CLASS}
                     disabled={busy}
                   />
                 </div>
               </>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">
-                      Tanggal <span className="text-red-500">*</span>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">
+                      Tanggal <span className="text-bad">*</span>
                     </label>
                     <input
                       type="date"
@@ -491,37 +565,41 @@ export function DraftEditModal({
                     />
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-[12.5px] font-bold text-ink">
-                        Nominal (Rp) <span className="text-red-500">*</span>
+                      <label className="text-[13px] font-bold text-ink">
+                        Nominal <span className="text-bad">*</span>
                       </label>
-                      {missingSet.has("nominal") && Number(nominal) <= 0 && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
+                      {missingSet.has("nominal") && parsedNominal <= 0 && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
                           Perlu diisi
                         </span>
                       )}
                     </div>
-                    <input
-                      type="number"
-                      min={1}
-                      step="100"
-                      placeholder="Contoh: 150000"
-                      value={nominal}
-                      onChange={(e) => setNominal(e.target.value)}
-                      className={INPUT_CLASS}
-                      disabled={busy}
-                    />
+                    <div className="flex h-11 items-center gap-2 rounded-input border border-line/70 bg-field pl-1.5 pr-3.5 transition focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/15">
+                      <span className="flex h-8 shrink-0 items-center rounded-lg bg-[#e8f0ff] px-2.5 text-[12px] font-extrabold text-navy">
+                        Rp
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="150.000"
+                        value={nominalFormatted}
+                        onChange={(e) => setNominalFormatted(formatThousandInput(e.target.value))}
+                        className="tabular w-full bg-transparent text-right text-[15px] font-bold text-ink outline-none placeholder:font-normal placeholder:text-faint"
+                        disabled={busy}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] font-bold text-ink">
-                      Jenis Transaksi <span className="text-red-500">*</span>
+                    <label className="text-[13px] font-bold text-ink">
+                      Jenis Transaksi <span className="text-bad">*</span>
                     </label>
                     {missingSet.has("jenis_transaksi_id") && !jenisTransaksiId && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
                         Perlu dipilih
                       </span>
                     )}
@@ -529,11 +607,12 @@ export function DraftEditModal({
                   <select
                     value={jenisTransaksiId}
                     onChange={(e) => setJenisTransaksiId(e.target.value)}
-                    className={INPUT_CLASS}
+                    className={SELECT_CLASS}
+                    style={{ backgroundImage: CHEVRON_BG }}
                     disabled={busy || loadingJenis}
                   >
                     <option value="">
-                      {loadingJenis ? "Memuat jenis transaksi..." : "— Pilih Jenis Transaksi —"}
+                      {loadingJenis ? "Memuat jenis transaksi..." : "Pilih jenis transaksi"}
                     </option>
                     {jenisList.map((j) => (
                       <option key={j.id} value={String(j.id)}>
@@ -544,8 +623,8 @@ export function DraftEditModal({
                   </select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[12.5px] font-bold text-ink">Keterangan / Detail</label>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[13px] font-bold text-ink">Keterangan / Detail</label>
                   <input
                     type="text"
                     placeholder="Contoh: Penjualan dimsum 5 pack via QRIS"
@@ -556,25 +635,26 @@ export function DraftEditModal({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[12.5px] font-bold text-ink">Metode / Jenis Kas</label>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[13px] font-bold text-ink">Metode / Jenis Kas</label>
                   <select
                     value={jenisKas}
                     onChange={(e) => setJenisKas(e.target.value)}
-                    className={INPUT_CLASS}
+                    className={SELECT_CLASS}
+                    style={{ backgroundImage: CHEVRON_BG }}
                     disabled={busy}
                   >
                     {KAS_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">
                       Debit <span className="font-normal text-faint">(opsional)</span>
                     </label>
                     <input
@@ -587,8 +667,8 @@ export function DraftEditModal({
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] font-bold text-ink">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[13px] font-bold text-ink">
                       Kredit <span className="font-normal text-faint">(opsional)</span>
                     </label>
                     <input
@@ -612,7 +692,7 @@ export function DraftEditModal({
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft bg-cream px-6 py-3.5">
+          <div className="flex flex-col gap-3 border-t border-line-soft bg-cream px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
               disabled={busy}
@@ -620,12 +700,12 @@ export function DraftEditModal({
                 onClose();
                 onFallbackChat(draft);
               }}
-              className="text-[12px] font-semibold text-body underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-50"
+              className="self-start text-[12px] font-semibold text-body underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-50 sm:self-center"
             >
               Koreksi lewat chat
             </button>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
                 Batal
               </Button>
