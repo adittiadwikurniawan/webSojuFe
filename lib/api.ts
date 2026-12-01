@@ -891,6 +891,138 @@ export function getImageUrl(path?: string | null): string {
   return `${origin}${cleanPath}`;
 }
 
+export type CrmCampaignSegment =
+  | 'SEMUA_BERIZIN'
+  | 'BELUM_PERNAH_MEMESAN'
+  | 'TIDAK_MEMESAN_LAGI';
+
+export interface AdminCustomerSummary {
+  total: number;
+  aktif: number;
+  nonaktif: number;
+  promosiDiizinkan: number;
+}
+
+export interface AdminCustomerItem {
+  id: number;
+  nama: string;
+  email: string;
+  noTelepon: string;
+  aktif: boolean;
+  promosiDiizinkan: boolean;
+  dibuatPada: string;
+  terakhirMasukPada: string | null;
+  _count?: { pesanan: number };
+  pesanan?: Array<{
+    kode: string;
+    status: string;
+    dibuatPada: string;
+    total: number | string;
+  }>;
+}
+
+export interface CrmCampaignItem {
+  id: number;
+  judul: string;
+  subjek: string;
+  isi: string;
+  segmen: CrmCampaignSegment;
+  hariTidakMemesan: number | null;
+  dibuatPada?: string;
+  diubahPada?: string;
+  pengguna?: { id: number; nama: string } | null;
+}
+
+export const customersAdminApi = {
+  getSummary: () =>
+    apiRequest<{ success: boolean; data: AdminCustomerSummary }>('/customers/summary'),
+
+  getAll: (params?: { q?: string; status?: 'semua' | 'aktif' | 'nonaktif'; page?: number; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.q?.trim()) query.set('q', params.q.trim());
+    if (params?.status) query.set('status', params.status);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiRequest<{
+      success: boolean;
+      data: {
+        customers: AdminCustomerItem[];
+        pagination: { page: number; limit: number; total: number; totalPages: number };
+      };
+    }>(qs ? `/customers?${qs}` : '/customers');
+  },
+
+  getById: (id: number) =>
+    apiRequest<{ success: boolean; data: any }>(`/customers/${id}`),
+
+  updateStatus: (id: number, aktif: boolean) =>
+    apiRequest<{ success: boolean; data: AdminCustomerItem; message?: string }>(
+      `/customers/${id}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ aktif }),
+      }
+    ),
+};
+
+export const customerCampaignsApi = {
+  getAll: () =>
+    apiRequest<{ success: boolean; data: CrmCampaignItem[] }>('/customer-campaigns'),
+
+  preview: (segmen: CrmCampaignSegment, hariTidakMemesan?: number) => {
+    const query = new URLSearchParams({ segmen });
+    if (segmen === 'TIDAK_MEMESAN_LAGI' && hariTidakMemesan) {
+      query.set('hariTidakMemesan', String(hariTidakMemesan));
+    }
+    return apiRequest<{
+      success: boolean;
+      data: { total: number; customers: Array<{ id: number; nama: string; email: string }>; previewDibatasi: boolean };
+    }>(`/customer-campaigns/preview?${query.toString()}`);
+  },
+
+  create: (payload: {
+    judul: string;
+    subjek: string;
+    isi: string;
+    segmen: CrmCampaignSegment;
+    hariTidakMemesan?: number | null;
+  }) =>
+    apiRequest<{ success: boolean; data: CrmCampaignItem; message?: string }>(
+      '/customer-campaigns',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  update: (
+    id: number,
+    payload: {
+      judul: string;
+      subjek: string;
+      isi: string;
+      segmen: CrmCampaignSegment;
+      hariTidakMemesan?: number | null;
+    }
+  ) =>
+    apiRequest<{ success: boolean; data: CrmCampaignItem; message?: string }>(
+      `/customer-campaigns/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  delete: (id: number) =>
+    apiRequest<{ success: boolean; data: { id: number }; message?: string }>(
+      `/customer-campaigns/${id}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+};
+
 // Export all APIs
 export const api = {
   auth: authApi,
@@ -904,6 +1036,8 @@ export const api = {
   users: usersApi,
   ai: aiApi,
   customerOrders: customerOrdersApi,
+  customersAdmin: customersAdminApi,
+  customerCampaigns: customerCampaignsApi,
   freeTables: freeTablesApi,
   cms: cmsApi,
   publicCms: publicCmsApi,
