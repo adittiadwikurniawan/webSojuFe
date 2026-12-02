@@ -26,9 +26,15 @@ export function LoginView() {
       else setError("Email atau kata sandi belum cocok. Periksa kembali lalu coba lagi.");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Login belum berhasil. Silakan coba lagi.";
-      setError(/401|unauthorized|invalid|password|email/i.test(message)
-        ? "Email atau kata sandi belum cocok. Periksa kembali lalu coba lagi."
-        : "Layanan sedang sulit dijangkau. Periksa koneksi internet Anda lalu coba lagi.");
+      if (/429|terlalu banyak/i.test(message)) {
+        setError(message);
+      } else if (/403|nonaktif|dinonaktifkan|tidak aktif/i.test(message)) {
+        setError("Akun admin Anda sedang dinonaktifkan. Hubungi Super Admin.");
+      } else if (/401|unauthorized|invalid|password|email|salah/i.test(message)) {
+        setError("Email atau kata sandi belum cocok. Periksa kembali lalu coba lagi.");
+      } else {
+        setError("Layanan sedang sulit dijangkau. Periksa koneksi internet Anda lalu coba lagi.");
+      }
     } finally {
       setLoading(false);
     }
