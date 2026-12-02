@@ -33,7 +33,13 @@ export function TambahTransaksiModal({ ctrl: c, jenisList }: TambahTransaksiModa
           <>
             <Button variant="secondary" onClick={() => c.setCreatingNewJenis(false)}>Batal</Button>
             <Button onClick={c.submitNewJenis} disabled={c.savingNewJenis}>
-              {c.savingNewJenis ? "Menyimpan..." : c.newJenisError ? "Coba Lagi" : "Tambahkan"}
+              {c.savingNewJenis
+                ? "Menyimpan..."
+                : c.newJenisError
+                  ? "Coba Lagi"
+                  : c.newJenisForm.arah === "PENDATAAN"
+                    ? "Buat Tabel Pendataan"
+                    : "Tambahkan"}
             </Button>
           </>
         ) : (
@@ -48,9 +54,26 @@ export function TambahTransaksiModal({ ctrl: c, jenisList }: TambahTransaksiModa
     >
       {c.creatingNewJenis ? (
         <div className="flex flex-col gap-4">
-          <Field label="Nama Tabel" placeholder="Contoh: Biaya Tak Langsung" value={c.newJenisForm.namaTabel} onChange={(v) => c.setNewJenisForm((f) => ({ ...f, namaTabel: v }))} required />
-          <Field label="Jenis Akun" placeholder="Contoh: Kas Utama (boleh ketik bebas)" value={c.newJenisForm.jenisAkun} onChange={(v) => c.setNewJenisForm((f) => ({ ...f, jenisAkun: v }))} />
           <ArahPicker value={c.newJenisForm.arah} onChange={(v) => c.setNewJenisForm((f) => ({ ...f, arah: v }))} />
+          <Field
+            label={c.newJenisForm.arah === "PENDATAAN" ? "Nama Tabel Pendataan" : "Nama Jenis Transaksi"}
+            placeholder={
+              c.newJenisForm.arah === "PENDATAAN"
+                ? "Contoh: Stok Supermarket, Stock Opname Bulanan"
+                : "Contoh: Belanja Bahan Baku, Biaya Kemasan"
+            }
+            value={c.newJenisForm.namaTabel}
+            onChange={(v) => c.setNewJenisForm((f) => ({ ...f, namaTabel: v }))}
+            required
+          />
+          {c.newJenisForm.arah !== "PENDATAAN" && (
+            <Field
+              label="Jenis Akun (Opsional)"
+              placeholder="Contoh: Kas Utama (boleh ketik bebas)"
+              value={c.newJenisForm.jenisAkun}
+              onChange={(v) => c.setNewJenisForm((f) => ({ ...f, jenisAkun: v }))}
+            />
+          )}
           <div className="h-px w-full bg-line-soft" />
           <ColumnBuilder columns={c.newJenisColumns} onChange={c.setNewJenisColumns} />
           {c.newJenisError && <StateBanner title="Jenis / tabel belum bisa dibuat" code="ERR-S222">{c.newJenisError}</StateBanner>}

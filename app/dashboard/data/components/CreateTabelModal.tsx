@@ -24,20 +24,35 @@ export function CreateTabelModal(p: CreateTabelModalProps) {
     <Modal
       open={p.open}
       onClose={p.onClose}
-      eyebrow="Tabel baru"
-      title="Tambah Data Baru"
+      eyebrow="Tabel Pendataan Bebas"
+      title="Buat Tabel Pendataan Baru"
+      subtitle="Atur nama tabel dan kolom bebas sesuai kebutuhan (tidak memengaruhi saldo kas)."
       icon="clipboard"
-      width={520}
+      width={540}
       footer={
         <>
           <Button variant="secondary" onClick={p.onClose}>Batal</Button>
-          <Button onClick={p.onSubmit} disabled={p.saving}>{p.saving ? "Menyimpan..." : p.error ? "Coba Lagi" : "Buat Tabel"}</Button>
+          <Button icon="check" onClick={p.onSubmit} disabled={p.saving}>
+            {p.saving ? "Menyimpan..." : p.error ? "Coba Lagi" : "Buat Tabel"}
+          </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Nama Tabel" placeholder="Contoh: Hutang Planning" value={p.namaTabel} onChange={p.onNamaTabel} required />
-        <Field label="Deskripsi" type="textarea" placeholder="Jelaskan fungsi atau catatan singkat untuk tabel ini...." value={p.deskripsi} onChange={p.onDeskripsi} />
+        <Field
+          label="Nama Tabel"
+          placeholder="Contoh: Stok Supermarket 2 Mingguan"
+          value={p.namaTabel}
+          onChange={p.onNamaTabel}
+          required
+        />
+        <Field
+          label="Deskripsi (Opsional)"
+          type="textarea"
+          placeholder="Jelaskan kegunaan tabel ini (misal: pantau sisa stok frozen di swalayan tiap 2 minggu)..."
+          value={p.deskripsi}
+          onChange={p.onDeskripsi}
+        />
         <div className="h-px w-full bg-line-soft" />
         <ColumnBuilder columns={p.columns} onChange={p.onColumns} />
         {p.error && <StateBanner title="Tabel belum bisa dibuat" code="ERR-S222">{p.error}</StateBanner>}
