@@ -8,11 +8,6 @@ function isSqlCitation(citation: AiCitation): citation is AiSqlCitation {
   return citation.sourceType === "SQL_TOOL";
 }
 
-function formatCitationTag(id: string): string {
-  const cleaned = id.replace(/[\[\]]/g, "").trim();
-  return cleaned || "DATA";
-}
-
 function sourceTypeLabel(sourceType: AiDocumentCitation["sourceType"]): string {
   switch (sourceType) {
     case "SOP":
@@ -22,12 +17,16 @@ function sourceTypeLabel(sourceType: AiDocumentCitation["sourceType"]): string {
     case "PRODUK":
       return "Katalog Produk";
     case "CMS":
-      return "Konten CMS";
+      return "Info Toko";
     case "MANUAL":
-      return "Dokumen Manual";
+      return "Panduan";
     default:
       return sourceType;
   }
+}
+
+function cleanTitle(raw: string): string {
+  return raw.replace(/\s*\(Prisma\)/gi, "").trim();
 }
 
 function formatExecutedAt(iso: string): string {
@@ -61,7 +60,7 @@ export function CitationChips({ citations }: CitationChipsProps) {
         {citations.map((citation) => {
           const active = selectedId === citation.id;
           const sql = isSqlCitation(citation);
-          const chipLabel = sql ? citation.label : citation.title;
+          const chipLabel = cleanTitle(sql ? citation.label : citation.title);
 
           return (
             <button
@@ -81,8 +80,7 @@ export function CitationChips({ citations }: CitationChipsProps) {
               }
             >
               <Icon name={sql ? "database" : "book"} size={12} stroke={2.2} />
-              <span className="font-mono">{formatCitationTag(citation.id)}</span>
-              <span className="max-w-[180px] truncate font-semibold">{chipLabel}</span>
+              <span className="max-w-[200px] truncate font-semibold">{chipLabel}</span>
             </button>
           );
         })}
@@ -97,12 +95,9 @@ export function CitationChips({ citations }: CitationChipsProps) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-md bg-sky-tint px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-navy">
-                  {formatCitationTag(selectedCitation.id)}
-                </span>
                 {isSqlCitation(selectedCitation) ? (
                   <span className="rounded-md bg-ok-tint px-2 py-0.5 text-[10.5px] font-bold text-ok-text">
-                    Data Operasional Langsung (SQL)
+                    Data Pembukuan Langsung
                   </span>
                 ) : (
                   <>
@@ -114,15 +109,12 @@ export function CitationChips({ citations }: CitationChipsProps) {
                         Khusus Super Admin
                       </span>
                     )}
-                    <span className="text-[11px] font-semibold text-faint">
-                      Relevansi {Math.round(selectedCitation.score * 100)}%
-                    </span>
                   </>
                 )}
               </div>
 
               <h4 className="mt-1.5 text-[13.5px] font-bold text-ink">
-                {isSqlCitation(selectedCitation) ? selectedCitation.label : selectedCitation.title}
+                {cleanTitle(isSqlCitation(selectedCitation) ? selectedCitation.label : selectedCitation.title)}
               </h4>
             </div>
 
@@ -140,20 +132,14 @@ export function CitationChips({ citations }: CitationChipsProps) {
             <div className="mt-2 space-y-1 text-[12.5px] leading-relaxed text-body">
               <p>{selectedCitation.querySummary}</p>
               <p className="text-[11.5px] text-faint">
-                Alat: <span className="font-mono font-semibold text-ink">{selectedCitation.toolName}</span> · Diambil pada{" "}
-                {formatExecutedAt(selectedCitation.executedAt)}
+                Diambil pada {formatExecutedAt(selectedCitation.executedAt)}
               </p>
             </div>
           ) : (
-            <div className="mt-2 space-y-2">
+            <div className="mt-2">
               <blockquote className="rounded-xl border border-line-soft bg-field px-3 py-2.5 text-[12.5px] leading-relaxed text-body">
                 “{selectedCitation.snippet}”
               </blockquote>
-              {selectedCitation.sourceRef && (
-                <p className="text-[11.5px] text-faint">
-                  Referensi: <span className="font-mono font-semibold text-ink">{selectedCitation.sourceRef}</span>
-                </p>
-              )}
             </div>
           )}
         </div>

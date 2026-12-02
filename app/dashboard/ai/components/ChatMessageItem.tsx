@@ -23,12 +23,12 @@ function routeBadge(routePath: AiRoutePath | null | undefined): { label: string;
   switch (routePath) {
     case "SQL_TOOL":
       return {
-        label: "Data Operasional (SQL)",
+        label: "Data Pembukuan",
         className: "bg-sky-tint text-navy",
       };
     case "VECTOR_RAG":
       return {
-        label: "Basis Pengetahuan (RAG)",
+        label: "Panduan SOJU",
         className: "bg-[#eef4ff] text-brand",
       };
     case "ACTION_DRAFT":
