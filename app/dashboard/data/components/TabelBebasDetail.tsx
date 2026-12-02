@@ -27,6 +27,7 @@ export function TabelBebasDetail({ table, onBack }: TabelBebasDetailProps) {
   const [editingRow, setEditingRow] = useState<FreeRow | null>(null);
   const [rowError, setRowError] = useState("");
   const [savingRow, setSavingRow] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const toast = useToast();
   const { confirm, dialog } = useConfirm();
 
@@ -94,13 +95,41 @@ export function TabelBebasDetail({ table, onBack }: TabelBebasDetailProps) {
     }
   };
 
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await api.reports.exportFreeTable(table.id, detail.namaTabel);
+      toast.success("Export Excel berhasil", {
+        description: `Data "${detail.namaTabel}" telah diunduh (.xlsx).`,
+      });
+    } catch (e) {
+      toast.error("Gagal export Excel", {
+        description: errMsg(e, "Tidak dapat mengekspor tabel ke Excel."),
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={onBack} className="flex items-center gap-2 text-[13px] font-bold text-faint transition hover:text-ink">
           ← Kembali ke Tabel Bebas
         </button>
-        <Button size="sm" icon="plus" onClick={openAddRow} disabled={columns.length === 0}>Tambah Baris</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="download"
+            onClick={() => void handleExportExcel()}
+            disabled={exporting || columns.length === 0}
+          >
+            {exporting ? "Mengekspor..." : "Export Excel"}
+          </Button>
+          <Button size="sm" icon="plus" onClick={openAddRow} disabled={columns.length === 0}>Tambah Baris</Button>
+        </div>
       </div>
 
       <Panel padding="md">

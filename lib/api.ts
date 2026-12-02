@@ -480,7 +480,12 @@ export const reportsApi = {
     document.body.removeChild(link);
   },
 
-  exportFreeTable: async (tableId: number) => {
+  exportFreeTable: async (tableId: number, tableName?: string) => {
+    const safeBaseName =
+      (tableName || `tabel_${tableId}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || `tabel_${tableId}`;
     if (isDemoPreviewSession()) {
       const table = getDemoFreeTable(tableId);
       const columnNames = table?.kolom.map((column) => column.namaKolom) || ["Data"];
@@ -488,7 +493,7 @@ export const reportsApi = {
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = `tabel_${Date.now()}.csv`;
+      link.download = `${safeBaseName}_${Date.now()}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -504,10 +509,11 @@ export const reportsApi = {
     const blob = await response.blob();
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `tabel_${Date.now()}.xlsx`;
+    link.download = `${safeBaseName}_${Date.now()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
   },
 };
 
