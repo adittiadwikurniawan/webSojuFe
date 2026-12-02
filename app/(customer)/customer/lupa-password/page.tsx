@@ -5,7 +5,10 @@ import Link from "next/link";
 import { customerApi } from "@/lib/customerApi";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TECHNICAL_ERROR_PATTERN = /fetch|load failed|network|an error occurred|http error/i;
+const TECHNICAL_ERROR_PATTERN =
+  /fetch|load failed|network|an error occurred|http error|smtp|gsmtp|badcredentials|invalid login|535-|eauth|resend|etimedout|econnrefused/i;
+const SMTP_ERROR_PATTERN =
+  /smtp|gsmtp|badcredentials|invalid login|535-|eauth|resend|etimedout|econnrefused/i;
 const GENERIC_CONFIRMATION =
   "Jika email terdaftar dan aktif, tautan atur ulang password telah dikirim ke email Anda. Periksa kotak masuk atau folder spam.";
 
@@ -13,6 +16,9 @@ function resolveErrorMessage(cause: unknown, fallback: string): string {
   if (cause instanceof TypeError) return fallback;
   if (cause instanceof Error) {
     const message = cause.message.trim();
+    if (SMTP_ERROR_PATTERN.test(message)) {
+      return "Layanan pengiriman email sedang mengalami gangguan sementara. Silakan coba beberapa saat lagi atau hubungi admin SOJU.";
+    }
     if (message && !TECHNICAL_ERROR_PATTERN.test(message)) {
       return message;
     }
