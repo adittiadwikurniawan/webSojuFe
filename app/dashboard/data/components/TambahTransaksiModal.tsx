@@ -95,10 +95,6 @@ export function TambahTransaksiModal({ ctrl: c, jenisList }: TambahTransaksiModa
             ]}
           />
           <Field label="Nominal (Rp)" type="number" prefix="Rp" required error={errNominal} value={c.txForm.nominal} onChange={(v) => c.setTxForm((f) => ({ ...f, nominal: v }))} />
-          <div className="flex gap-3">
-            <Field label="Debit" className="flex-1" placeholder="Opsional" value={c.txForm.debit} onChange={(v) => c.setTxForm((f) => ({ ...f, debit: v }))} />
-            <Field label="Kredit" className="flex-1" placeholder="Opsional" value={c.txForm.kredit} onChange={(v) => c.setTxForm((f) => ({ ...f, kredit: v }))} />
-          </div>
           {c.txColumns.map((col) => (
             <DynamicColumnField key={col.id} kolom={col} value={c.txCustomValues[String(col.id)] || ""} onChange={(v) => c.setTxCustomValues((prev) => ({ ...prev, [String(col.id)]: v }))} />
           ))}

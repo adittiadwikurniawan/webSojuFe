@@ -52,7 +52,7 @@ function formatThousandInput(rawDigits: string): string {
   const digits = rawDigits.replace(/\D/g, "");
   if (!digits) return "";
   const normalized = digits.replace(/^0+(?=\d)/, "");
-  return Number(normalized).toLocaleString("id-ID");
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
 function parseThousandInput(formatted: string): number {
@@ -650,36 +650,6 @@ export function DraftEditModal({
                       </option>
                     ))}
                   </select>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[13px] font-bold text-ink">
-                      Debit <span className="font-normal text-faint">(opsional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Contoh: Kas Tunai"
-                      value={debit}
-                      onChange={(e) => setDebit(e.target.value)}
-                      className={INPUT_CLASS}
-                      disabled={busy}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[13px] font-bold text-ink">
-                      Kredit <span className="font-normal text-faint">(opsional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Contoh: Pendapatan"
-                      value={kredit}
-                      onChange={(e) => setKredit(e.target.value)}
-                      className={INPUT_CLASS}
-                      disabled={busy}
-                    />
-                  </div>
                 </div>
               </>
             )}

@@ -72,10 +72,6 @@ export function EditEntryModal({ entry, columns, onClose, onSaved }: EditEntryMo
         <Field label="Tanggal" type="date" value={form.tanggal} onChange={(v) => setForm((f) => ({ ...f, tanggal: v }))} />
         <Field label="Keterangan" value={form.detail} onChange={(v) => setForm((f) => ({ ...f, detail: v }))} />
         <Field label="Nominal (Rp)" type="number" prefix="Rp" value={form.nominal} onChange={(v) => setForm((f) => ({ ...f, nominal: v }))} required />
-        <div className="flex gap-3">
-          <Field label="Debit" className="flex-1" value={form.debit} onChange={(v) => setForm((f) => ({ ...f, debit: v }))} />
-          <Field label="Kredit" className="flex-1" value={form.kredit} onChange={(v) => setForm((f) => ({ ...f, kredit: v }))} />
-        </div>
         {columns.map((c) => (
           <DynamicColumnField key={c.id} kolom={c} value={custom[String(c.id)] || ""} onChange={(v) => setCustom((prev) => ({ ...prev, [String(c.id)]: v }))} />
         ))}

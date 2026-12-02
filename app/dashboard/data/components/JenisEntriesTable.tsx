@@ -97,7 +97,7 @@ export function JenisEntriesTable({ jenis, refreshKey, onChanged }: JenisEntries
 
   const hasSearch = searchTerm.trim().length > 0;
   const masuk = jenis.arah === "PEMASUKAN";
-  const colSpan = 8 + columns.length;
+  const colSpan = 6 + columns.length;
 
   return (
     <Panel className="overflow-hidden">
@@ -121,8 +121,6 @@ export function JenisEntriesTable({ jenis, refreshKey, onChanged }: JenisEntries
               <th className={TH}>Keterangan</th>
               <th className={TH_CENTER}>Jenis Transaksi</th>
               <th className={TH}>Nominal</th>
-              <th className={TH}>Debit</th>
-              <th className={TH}>Kredit</th>
               {columns.map((c) => (
                 <th key={c.id} className={TH}>{c.namaKolom}</th>
               ))}
@@ -157,8 +155,6 @@ export function JenisEntriesTable({ jenis, refreshKey, onChanged }: JenisEntries
                   <td className={"tabular whitespace-nowrap px-4 py-3 text-left text-[14.5px] font-extrabold " + (masuk ? "text-ok-text" : "text-bad")}>
                     {formatRupiah(e.nominal)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">{e.debit || "-"}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{e.kredit || "-"}</td>
                   {columns.map((c) => (
                     <td key={c.id} className="whitespace-nowrap px-4 py-3">{e.customData?.[String(c.id)] ?? "-"}</td>
                   ))}
@@ -211,14 +207,6 @@ export function JenisEntriesTable({ jenis, refreshKey, onChanged }: JenisEntries
                 <div>
                   <span className="block text-[10.5px] font-bold uppercase tracking-wider text-faint">Jenis</span>
                   <span className="font-semibold text-ink">{e.namaTransaksi}</span>
-                </div>
-                <div>
-                  <span className="block text-[10.5px] font-bold uppercase tracking-wider text-faint">Debit</span>
-                  <span className="break-words font-medium text-body">{e.debit || "-"}</span>
-                </div>
-                <div>
-                  <span className="block text-[10.5px] font-bold uppercase tracking-wider text-faint">Kredit</span>
-                  <span className="break-words font-medium text-body">{e.kredit || "-"}</span>
                 </div>
                 {columns.map((c) => (
                   <div key={c.id}>
