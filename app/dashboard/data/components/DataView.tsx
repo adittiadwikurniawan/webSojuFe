@@ -46,12 +46,18 @@ export function DataView() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadJenisList();
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "pendataan" || tab === "tabel_bebas") {
+        setActiveTab("tabel_bebas");
+      }
+    }
   }, [loadJenisList]);
 
   const tabs: ChipOption[] = [
     { id: "master", label: "Master Transaksi" },
-    ...jenisList.map((j) => ({ id: String(j.id), label: j.namaTransaksi })),
     { id: "tabel_bebas", label: "Pendataan" },
+    ...jenisList.map((j) => ({ id: String(j.id), label: j.namaTransaksi })),
   ];
 
   const selectedJenis = jenisList.find((j) => String(j.id) === activeTab) || null;
