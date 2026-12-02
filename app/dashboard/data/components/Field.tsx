@@ -26,6 +26,19 @@ const CHEVRON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 const FIELD =
   "w-full rounded-input border border-transparent bg-field px-4 text-base text-ink placeholder:text-faint transition focus:border-brand focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/15 focus-visible:outline-none sm:text-[14px]";
 
+function extractNumericDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.replace(/^0+(?=\d)/, "");
+}
+
+function formatThousandDisplay(raw?: string): string {
+  if (!raw) return "";
+  const digits = extractNumericDigits(raw);
+  if (!digits) return "";
+  return Number(digits).toLocaleString("id-ID");
+}
+
 export function Field({
   label,
   type = "text",
@@ -94,12 +107,14 @@ export function Field({
           <span className="flex h-8 items-center rounded-lg bg-[#e8f0ff] px-2.5 text-[12px] font-extrabold text-navy">{prefix}</span>
           <input
             id={inputId}
-            type={type}
+            type={type === "number" ? "text" : type}
+            inputMode={type === "number" ? "numeric" : undefined}
             required={required}
-            min={type === "number" ? 0 : undefined}
             {...aria}
-            value={value}
-            onChange={(e) => onChange?.(e.target.value)}
+            value={type === "number" ? formatThousandDisplay(value) : value}
+            onChange={(e) =>
+              onChange?.(type === "number" ? extractNumericDigits(e.target.value) : e.target.value)
+            }
             placeholder={placeholder}
             disabled={disabled}
             className="tabular w-full bg-transparent text-right text-[15px] font-bold text-ink outline-none placeholder:font-normal placeholder:text-faint"
@@ -108,15 +123,17 @@ export function Field({
       ) : (
         <input
           id={inputId}
-          type={type}
+          type={type === "number" ? "text" : type}
+          inputMode={type === "number" ? "numeric" : undefined}
           required={required}
-          min={type === "number" ? 0 : undefined}
           {...aria}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
+          value={type === "number" ? formatThousandDisplay(value) : value}
+          onChange={(e) =>
+            onChange?.(type === "number" ? extractNumericDigits(e.target.value) : e.target.value)
+          }
           placeholder={placeholder}
           disabled={disabled}
-          className={`${FIELD} ${state} h-11`}
+          className={`${FIELD} ${state} h-11 ${type === "number" ? "tabular" : ""}`}
         />
       )}
 

@@ -112,6 +112,18 @@ export function TabelBebasDetail({ table, onBack }: TabelBebasDetailProps) {
     }
   };
 
+  const formatCellValue = (raw: unknown, tipeData?: string): string => {
+    if (raw === null || raw === undefined || raw === "") return "-";
+    if (tipeData === "ANGKA") {
+      const cleaned = String(raw).replace(/\./g, "").replace(/,/g, "").trim();
+      const num = Number(cleaned);
+      if (cleaned !== "" && Number.isFinite(num)) {
+        return num.toLocaleString("id-ID");
+      }
+    }
+    return String(raw);
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -160,8 +172,10 @@ export function TabelBebasDetail({ table, onBack }: TabelBebasDetailProps) {
                 ) : (
                   visibleRows.map((row: FreeRow) => (
                     <tr key={row.id} className="transition-colors hover:bg-app/70">
-                      {columns.map((c: { id: number }) => (
-                        <td key={c.id} className="whitespace-nowrap px-5 py-4">{row.data?.[String(c.id)] ?? "-"}</td>
+                      {columns.map((c: { id: number; tipeData?: string }) => (
+                        <td key={c.id} className="tabular whitespace-nowrap px-5 py-4">
+                          {formatCellValue(row.data?.[String(c.id)], c.tipeData)}
+                        </td>
                       ))}
                       <td className="px-5 py-4">
                         <RowActions onEdit={() => openEditRow(row)} onDelete={() => deleteRow(row)} />
@@ -183,10 +197,12 @@ export function TabelBebasDetail({ table, onBack }: TabelBebasDetailProps) {
               visibleRows.map((row: FreeRow) => (
                 <article key={row.id} className="flex flex-col gap-3 p-4">
                   <div className="grid grid-cols-1 gap-2 rounded-xl bg-app/60 p-3 sm:grid-cols-2">
-                    {columns.map((c: { id: number; namaKolom: string }) => (
+                    {columns.map((c: { id: number; namaKolom: string; tipeData?: string }) => (
                       <div key={c.id} className="min-w-0">
                         <span className="block text-[10.5px] font-bold uppercase tracking-wider text-faint">{c.namaKolom}</span>
-                        <span className="break-words text-[13.5px] font-semibold text-ink">{row.data?.[String(c.id)] ?? "-"}</span>
+                        <span className="tabular break-words text-[13.5px] font-semibold text-ink">
+                          {formatCellValue(row.data?.[String(c.id)], c.tipeData)}
+                        </span>
                       </div>
                     ))}
                   </div>
