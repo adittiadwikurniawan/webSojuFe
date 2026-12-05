@@ -39,7 +39,11 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
   const returnFocusRef = useRef<Element | null>(null);
   const uid = useId();
 
-  const price = Number(product.hargaDefault || 0);
+  const promo = product.promo ?? null;
+  const hasDiscount = Boolean(promo && Number(promo.diskonNominal) > 0);
+  const normalPrice = Number(promo?.hargaNormal ?? product.hargaDefault ?? 0);
+  const price = hasDiscount ? Number(promo.hargaPromo) : normalPrice;
+  const normalTotal = normalPrice * jumlah;
   const total = price * jumlah;
 
   // onClose disimpan di ref: parent boleh re-render (mis. hero auto-slide) tanpa mengganggu fokus/animasi.
@@ -150,16 +154,44 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
               >
                 {product.namaBarang}
               </h2>
-              <p className="flex items-baseline gap-2">
-                <span className="text-[22px] font-bold" style={{ color: "#00236F" }}>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span
+                  className="text-[22px] font-bold tabular-nums"
+                  style={{ color: hasDiscount ? "#DC2626" : "#00236F" }}
+                >
                   Rp {price.toLocaleString("id-ID")}
                 </span>
+                {hasDiscount && (
+                  <span className="text-[14px] line-through tabular-nums text-slate-400">
+                    Rp {normalPrice.toLocaleString("id-ID")}
+                  </span>
+                )}
                 {product.satuan && (
                   <span className="text-[14px]" style={{ color: "#757682" }}>
                     / {product.satuan}
                   </span>
                 )}
-              </p>
+                {promo?.badgeLabel && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[11.5px] font-bold text-white"
+                    style={{
+                      backgroundColor:
+                        promo.tipe === "FLASH_SALE"
+                          ? "#DC2626"
+                          : promo.tipe === "GROSIR"
+                            ? "#0F766E"
+                            : "#1565F5",
+                    }}
+                  >
+                    {promo.badgeLabel}
+                  </span>
+                )}
+              </div>
+              {promo?.grosirHint && (
+                <p className="inline-flex w-fit rounded-lg bg-emerald-50 px-2.5 py-1 text-[12.5px] font-semibold text-emerald-700">
+                  {promo.grosirHint}
+                </p>
+              )}
               {product.deskripsi && (
                 <p className="mt-1 text-[14px] leading-[22px]" style={{ color: "#444651" }}>
                   {product.deskripsi}
@@ -276,9 +308,19 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
             <span className="text-[13px]" style={{ color: "#757682" }}>
               Perkiraan total
             </span>
-            <span className="text-[18px] font-bold tabular-nums" style={{ color: "#00236F" }}>
-              Rp {total.toLocaleString("id-ID")}
-            </span>
+            <div className="flex items-baseline gap-2">
+              {hasDiscount && (
+                <span className="text-[13px] line-through tabular-nums text-slate-400">
+                  Rp {normalTotal.toLocaleString("id-ID")}
+                </span>
+              )}
+              <span
+                className="text-[18px] font-bold tabular-nums"
+                style={{ color: hasDiscount ? "#DC2626" : "#00236F" }}
+              >
+                Rp {total.toLocaleString("id-ID")}
+              </span>
+            </div>
           </div>
           <button
             type="button"

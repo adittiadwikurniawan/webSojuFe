@@ -15,6 +15,31 @@ export type CustomerProfile = {
 };
 export type CustomerCartItem = { productId: number; nama?: string; varian: string; jumlah: number; catatan: string; harga?: number; satuan?: string; gambar?: string | null };
 
+export interface CustomerAvailableVoucher {
+  kode: string;
+  nama: string;
+  tipePotongan: "NOMINAL" | "PERSEN";
+  nilai: number;
+  minBelanja: number;
+  maksPotongan: number | null;
+  bolehDigabung: boolean;
+  berlakuSampai: string;
+  memenuhiMinBelanja: boolean;
+}
+
+export interface CustomerCheckoutPricingPreview {
+  subtotalNormal: number;
+  ongkir: number;
+  diskonPromo: number;
+  diskonVoucher: number;
+  totalDiskon: number;
+  totalAkhir: number;
+  aturanDipakai: Array<{ id: number; nama: string; tipe: string; potongan: number }>;
+  voucherDipakai: { id: number; kode: string; nama: string; potongan: number } | null;
+  alasanVoucherDitolak: string | null;
+  availableVouchers: CustomerAvailableVoucher[];
+}
+
 // Non-sensitive UI state hint only; JWT access & refresh tokens live in HttpOnly cookies.
 export const customerToken = {
   get: () => (typeof window === "undefined" ? null : localStorage.getItem(SESSION_HINT_KEY)),
@@ -91,6 +116,25 @@ async function request<T>(path: string, options: RequestInit = {}, requiresAuth 
     if (path === "/keranjang") {
       const cart = JSON.parse(localStorage.getItem("soju_customer_cart") || "[]");
       return { success: true, data: cart } as T;
+    }
+    if (path === "/checkout/preview" && method === "POST") {
+      const cart = JSON.parse(localStorage.getItem("soju_customer_cart") || "[]");
+      const subtotalNormal = cart.reduce((sum: number, item: any) => sum + Number(item.harga || 0) * Number(item.jumlah || 0), 0);
+      return {
+        success: true,
+        data: {
+          subtotalNormal,
+          ongkir: 0,
+          diskonPromo: 0,
+          diskonVoucher: 0,
+          totalDiskon: 0,
+          totalAkhir: subtotalNormal,
+          aturanDipakai: [],
+          voucherDipakai: null,
+          alasanVoucherDitolak: body.voucherKode ? `Mode pratinjau demo: kode "${body.voucherKode}" hanya aktif di server produksi.` : null,
+          availableVouchers: [],
+        },
+      } as T;
     }
     if (path === "/checkout" && method === "POST") {
       const cart = JSON.parse(localStorage.getItem("soju_customer_cart") || "[]");
@@ -212,10 +256,25 @@ export const customerApi = {
   getCart: () => request<{ success: boolean; data: CustomerCartItem[] }>("/keranjang"),
   updateCart: (items: Array<Pick<CustomerCartItem, "productId" | "varian" | "jumlah" | "catatan">>) =>
     request<{ success: boolean; data: { jumlahItem: number } }>("/keranjang", { method: "PUT", body: JSON.stringify({ items }) }),
-  checkout: (alamat?: string) =>
+  previewCheckout: (params?: {
+    voucherKode?: string;
+    items?: Array<Pick<CustomerCartItem, "productId" | "varian" | "jumlah" | "catatan">>;
+  }) =>
+    request<{ success: boolean; data: CustomerCheckoutPricingPreview }>("/checkout/preview", {
+      method: "POST",
+      body: JSON.stringify({
+        voucherKode: params?.voucherKode?.trim() || undefined,
+        items: params?.items,
+      }),
+    }),
+  checkout: (alamat?: string, voucherKode?: string) =>
     request<{ success: boolean; data: any; message: string }>("/checkout", {
       method: "POST",
-      body: JSON.stringify({ alamat, clientSource: "web" }),
+      body: JSON.stringify({
+        alamat,
+        voucherKode: voucherKode?.trim() || undefined,
+        clientSource: "web",
+      }),
     }),
   getOrders: () => request<{ success: boolean; data: any[] }>("/pesanan"),
   getOrder: (id: number) => request<{ success: boolean; data: any }>(`/pesanan/${id}`),

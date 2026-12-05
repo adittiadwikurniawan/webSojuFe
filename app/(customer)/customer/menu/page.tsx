@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { api } from "@/lib/api";
+import { api, type VoucherItem } from "@/lib/api";
 import { OrderModal } from "../_components/OrderModal";
 import { PageHeader } from "../_components/PageHeader";
 import { ProductCard } from "../_components/ProductCard";
@@ -16,6 +16,8 @@ const SearchIcon = (
 
 export default function CustomerMenuPage() {
   const [products, setProducts] = useState<any[]>([]);
+  const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
@@ -25,14 +27,32 @@ export default function CustomerMenuPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const res = await api.publicProducts.getAll();
+      const [res, promoRes] = await Promise.all([
+        api.publicProducts.getAll(),
+        api.publicPromos.getAll().catch(() => ({ success: false, data: { rules: [], vouchers: [] } })),
+      ]);
       if (res.success) setProducts(res.data);
       else setFailed(true);
+      if (promoRes?.success && Array.isArray(promoRes.data?.vouchers)) {
+        setVouchers(promoRes.data.vouchers);
+      }
     } catch (error) {
       console.error("Error loading products:", error);
       setFailed(true);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const copyVoucherCode = async (kode: string) => {
+    try {
+      await navigator.clipboard.writeText(kode);
+      setCopiedCode(kode);
+      window.setTimeout(() => {
+        setCopiedCode((prev) => (prev === kode ? null : prev));
+      }, 2200);
+    } catch {
+      setCopiedCode(kode);
     }
   };
 
@@ -54,7 +74,7 @@ export default function CustomerMenuPage() {
     <>
       <PageHeader
         title="Menu Makanan"
-        description="Pilih hidangan favorit Anda, tentukan varian dan jumlahnya, lalu kirim pesanan lewat WhatsApp."
+        description="Pilih hidangan favorit Anda, tentukan varian dan jumlahnya, lalu lanjutkan ke keranjang atau pesan lewat WhatsApp."
       >
         <div className="relative w-full max-w-md">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" style={{ color: "#757682" }}>
@@ -74,6 +94,60 @@ export default function CustomerMenuPage() {
 
       <section className="pb-16 pt-4" style={{ backgroundColor: "#FAF8FF" }}>
         <div className="mx-auto max-w-[1280px] px-5 sm:px-6">
+          {!loading && vouchers.length > 0 && (
+            <div className="mb-6 rounded-2xl border border-[#D8E2FF] bg-white p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#1565F5]">
+                    Voucher Toko Aktif
+                  </p>
+                  <p className="text-[13.5px] text-slate-600">
+                    Salin kode di bawah ini lalu tempel di halaman Checkout untuk potongan langsung.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {vouchers.map((v) => {
+                  const benefit =
+                    v.tipePotongan === "PERSEN"
+                      ? `Diskon ${v.nilai}%`
+                      : `Potong Rp ${Math.round(Number(v.nilai) || 0).toLocaleString("id-ID")}`;
+                  const minText =
+                    Number(v.minBelanja) > 0
+                      ? `Min. belanja Rp ${Math.round(Number(v.minBelanja)).toLocaleString("id-ID")}`
+                      : "Tanpa minimal belanja";
+                  const copied = copiedCode === v.kode;
+                  return (
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#1565F5] bg-[#F5F8FF] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[13px] font-extrabold text-[#1E3A8A]">
+                            {v.kode}
+                          </span>
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            {benefit}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[12px] text-slate-600">
+                          {v.nama} · {minText}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyVoucherCode(v.kode)}
+                        className="min-h-9 shrink-0 rounded-lg bg-[#1E3A8A] px-3 text-[12px] font-semibold text-white transition hover:bg-[#1565F5]"
+                      >
+                        {copied ? "Tersalin!" : "Salin"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {loading ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="Memuat menu">
               {Array.from({ length: 8 }).map((_, i) => (

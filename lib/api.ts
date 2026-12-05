@@ -1362,6 +1362,21 @@ export const posApi = {
     }),
 };
 
+export const publicPromosApi = {
+  getAll: async (): Promise<{
+    success: boolean;
+    data: { rules: PromoRuleItem[]; vouchers: VoucherItem[] };
+  }> => {
+    if (isDemoPreviewSession()) {
+      return { success: true, data: { rules: [], vouchers: [] } };
+    }
+    const url = `${API_BASE_URL.replace('/api/v1', '/api/public')}/promos`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Failed to fetch public promos');
+    return response.json();
+  },
+};
+
 // Export all APIs
 export const api = {
   auth: authApi,
@@ -1369,6 +1384,7 @@ export const api = {
   products: productsApi,
   productVariants: productVariantsApi,
   promos: promosApi,
+  publicPromos: publicPromosApi,
   pos: posApi,
   transactions: transactionsApi,
   orders: ordersApi,

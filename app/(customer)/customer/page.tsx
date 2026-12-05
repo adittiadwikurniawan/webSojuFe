@@ -377,6 +377,10 @@ function FeaturedWide({ product, onOpen }: { product: any; onOpen: (p: any) => v
   if (!product) return null;
   const varian = parseVarian(product.varian);
   const varianHint = varian.length > 1 ? `${varian.length} varian` : varian[0];
+  const promo = product.promo ?? null;
+  const hasDiscount = Boolean(promo && Number(promo.diskonNominal) > 0);
+  const normalPrice = Number(promo?.hargaNormal ?? product.hargaDefault ?? 0);
+  const displayPrice = hasDiscount ? Number(promo.hargaPromo) : normalPrice;
 
   return (
     <button
@@ -393,6 +397,21 @@ function FeaturedWide({ product, onOpen }: { product: any; onOpen: (p: any) => v
         >
           #1 Best Seller
         </span>
+        {promo?.badgeLabel && (
+          <span
+            className="absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-white"
+            style={{
+              backgroundColor:
+                promo.tipe === "FLASH_SALE"
+                  ? "#DC2626"
+                  : promo.tipe === "GROSIR"
+                    ? "#0F766E"
+                    : "#1565F5",
+            }}
+          >
+            {promo.badgeLabel}
+          </span>
+        )}
       </div>
       <div className="flex flex-col justify-between gap-6 p-6 sm:w-1/2">
         <div className="flex flex-col gap-1.5">
@@ -404,16 +423,31 @@ function FeaturedWide({ product, onOpen }: { product: any; onOpen: (p: any) => v
               {varianHint}
             </span>
           )}
+          {promo?.grosirHint && (
+            <span className="mt-0.5 inline-flex w-fit rounded-md bg-emerald-50 px-2.5 py-0.5 text-[12px] font-semibold text-emerald-700">
+              {promo.grosirHint}
+            </span>
+          )}
           {product.deskripsi && (
             <p className="mt-2 line-clamp-4 text-[14px] leading-[22px]" style={{ color: "#444651" }}>
               {product.deskripsi}
             </p>
           )}
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[20px] font-bold tabular-nums" style={{ color: "#00236F" }}>
-            Rp {Number(product.hargaDefault || 0).toLocaleString("id-ID")}
-          </span>
+        <div className="flex items-end justify-between gap-3">
+          <div className="flex flex-col">
+            {hasDiscount && (
+              <span className="text-[13px] font-medium line-through tabular-nums text-slate-400">
+                Rp {normalPrice.toLocaleString("id-ID")}
+              </span>
+            )}
+            <span
+              className="text-[20px] font-bold tabular-nums"
+              style={{ color: hasDiscount ? "#DC2626" : "#00236F" }}
+            >
+              Rp {displayPrice.toLocaleString("id-ID")}
+            </span>
+          </div>
           <span
             className="c-card-cta inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold text-white"
             style={{ backgroundColor: "#25D366" }}
