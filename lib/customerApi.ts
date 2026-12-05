@@ -219,10 +219,24 @@ export const customerApi = {
     }),
   getOrders: () => request<{ success: boolean; data: any[] }>("/pesanan"),
   getOrder: (id: number) => request<{ success: boolean; data: any }>(`/pesanan/${id}`),
-  syncOrderPayment: (id: number) =>
-    request<{ success: boolean; data: any; message?: string }>(`/pesanan/${id}/sync-payment`, {
-      method: "POST",
-    }),
+  getPaymentConfig: () =>
+    request<{
+      success: boolean;
+      data: {
+        clientKey: string;
+        isProduction: boolean;
+        mockMode: boolean;
+        snapScriptUrl: string;
+        simulatorUrl: string | null;
+      };
+    }>("/payment-config"),
+  syncOrderPayment: (id: number, options?: { silent?: boolean }) =>
+    request<{ success: boolean; data: any; message?: string }>(
+      `/pesanan/${id}/sync-payment${options?.silent ? "?silent=true" : ""}`,
+      {
+        method: "POST",
+      }
+    ),
   notifications: {
     streamUrl: `${CUSTOMER_API}/notifications/stream`,
     getAll: (params?: { limit?: number; unreadOnly?: boolean }) => {

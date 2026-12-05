@@ -48,10 +48,10 @@ export default function CheckoutPage() {
       );
       await customerApi.updateProfile({ alamat });
       const result = await customerApi.checkout(alamat);
-      const snapUrl: string | undefined = result?.data?.snapRedirectUrl;
+      const createdOrderId: number | undefined = result?.data?.id;
       cart.clearCart();
-      if (snapUrl && /^https?:\/\//i.test(snapUrl)) {
-        window.location.assign(snapUrl);
+      if (createdOrderId) {
+        router.replace(`/dashboard-customer/pesanan?paying=${createdOrderId}`);
         return;
       }
       router.replace("/dashboard-customer/pesanan");
@@ -89,7 +89,7 @@ export default function CheckoutPage() {
             Pembayaran diproses otomatis via Midtrans Snap (QRIS, Virtual Account, GoPay, E-Wallet).
           </p>
           <div className="mt-4 rounded-2xl border border-[#D8E2FF] bg-[#F2F5FF] px-4 py-3 text-[13.5px] leading-relaxed text-[#1E3A8A]">
-            <strong>Alur Pembayaran:</strong> Setelah klik tombol bayar, Anda akan diarahkan ke halaman Midtrans. Begitu lunas, Anda otomatis kembali ke SOJU dengan <strong>Struk Digital</strong> dan pesanan menunggu konfirmasi dapur.
+            <strong>Alur Pembayaran:</strong> Setelah klik tombol bayar, popup Midtrans langsung terbuka di halaman <strong>Pesanan Saya</strong>. Saat pembayaran lunas (termasuk lewat Simulator Midtrans Sandbox), status otomatis berubah ke <strong>Lunas</strong> + <strong>Struk Digital</strong> dan pesanan menunggu konfirmasi dapur.
           </div>
           <div className="mt-6 grid gap-2 text-[14px]">
             <strong className="text-[#131B2E]">{profile.nama}</strong>

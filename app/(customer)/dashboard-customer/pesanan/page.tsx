@@ -1,10 +1,14 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { customerApi } from "@/lib/customerApi";
 import { useCart } from "@/components/customer/CartContext";
+import {
+  openMidtransSnapPayment,
+  type MidtransPaymentConfig,
+} from "@/lib/midtransSnap";
 
 const statusLabel: Record<string, string> = {
   MENUNGGU_KONFIRMASI: "Menunggu konfirmasi dapur",
@@ -27,17 +31,32 @@ const paymentBadge: Record<string, { label: string; bg: string; color: string }>
 
 const money = (value: unknown) => `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
 
+function isOrderUnpaidMidtrans(order: any): boolean {
+  const payKey = String(order?.paymentStatus || "UNPAID").toUpperCase();
+  const isPending = payKey === "PENDING" || payKey === "UNPAID";
+  const notCancelled = String(order?.status || "").toUpperCase() !== "DIBATALKAN";
+  const hasMidtrans =
+    Boolean(order?.snapToken) ||
+    (typeof order?.snapRedirectUrl === "string" && /^https?:\/\//i.test(order.snapRedirectUrl));
+  return isPending && notCancelled && hasMidtrans;
+}
+
 function CustomerOrdersContent() {
   const cart = useCart();
   const searchParams = useSearchParams();
   const [orders, setOrders] = useState<any[]>([]);
+  const [paymentConfig, setPaymentConfig] = useState<MidtransPaymentConfig | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [receiptOrderId, setReceiptOrderId] = useState<number | null>(null);
+  const [activePayingOrderId, setActivePayingOrderId] = useState<number | null>(null);
   const [highlightedKode, setHighlightedKode] = useState<string | null>(null);
-  const autoSyncHandledRef = useRef<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const autoLaunchHandledRef = useRef<string | null>(null);
+  const pollBusyRef = useRef(false);
 
   const loadOrders = useCallback(async () => {
     setError("");
@@ -54,32 +73,115 @@ function CustomerOrdersContent() {
     }
   }, []);
 
-  const handleSyncPayment = useCallback(async (orderId: number, autoOpenReceipt = false) => {
-    setSyncingId(orderId);
-    setError("");
+  const copyOrderCode = async (code: string) => {
     try {
-      const res = await customerApi.syncOrderPayment(orderId);
-      const updated = res.data;
-      if (updated) {
-        setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
-        const payKey = String(updated.paymentStatus || "").toUpperCase();
-        if (payKey === "PAID" || payKey === "SETTLEMENT") {
-          setNotice("Pembayaran Berhasil! Pesanan Anda sedang menunggu konfirmasi dapur SOJU.");
-          if (autoOpenReceipt) {
-            setReceiptOrderId(updated.id);
+      await navigator.clipboard.writeText(code);
+      setCopiedKey(code);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === code ? null : current));
+      }, 2000);
+    } catch {
+      // Fallback jika clipboard diblokir browser
+    }
+  };
+
+  const handleSyncPayment = useCallback(
+    async (
+      orderId: number,
+      opts?: { autoOpenReceipt?: boolean; silent?: boolean }
+    ) => {
+      const silent = opts?.silent === true;
+      const autoOpenReceipt = opts?.autoOpenReceipt === true;
+
+      if (!silent) {
+        setSyncingId(orderId);
+        setError("");
+      }
+
+      try {
+        const res = await customerApi.syncOrderPayment(orderId, { silent });
+        const updated = res.data;
+        if (updated) {
+          setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+          const payKey = String(updated.paymentStatus || "").toUpperCase();
+          if (payKey === "PAID" || payKey === "SETTLEMENT") {
+            setActivePayingOrderId((cur) => (cur === orderId ? null : cur));
+            setNotice(
+              "Pembayaran Berhasil! Pesanan Anda telah lunas dan sedang menunggu konfirmasi dapur SOJU."
+            );
+            setHighlightedKode(updated.kode);
+            if (autoOpenReceipt) {
+              setReceiptOrderId(updated.id);
+            }
+            return true;
           }
-        } else if (res.message) {
-          setNotice(res.message);
+          if (
+            payKey === "EXPIRED" ||
+            payKey === "EXPIRE" ||
+            payKey === "FAILED" ||
+            payKey === "CANCEL"
+          ) {
+            setActivePayingOrderId((cur) => (cur === orderId ? null : cur));
+            if (!silent) {
+              setNotice(res.message || "Pembayaran kedaluwarsa atau dibatalkan.");
+            }
+            return false;
+          }
+          if (!silent && res.message) {
+            setNotice(res.message);
+          }
+        }
+        return false;
+      } catch (cause: any) {
+        if (!silent) {
+          setError(cause?.message || "Gagal mengecek status pembayaran Midtrans.");
+        }
+        return false;
+      } finally {
+        if (!silent) {
+          setSyncingId(null);
         }
       }
-    } catch (cause: any) {
-      setError(cause?.message || "Gagal mengecek status pembayaran Midtrans.");
-    } finally {
-      setSyncingId(null);
-    }
-  }, []);
+    },
+    []
+  );
 
+  const launchPaymentPopup = useCallback(
+    async (order: any, cfgOverride?: MidtransPaymentConfig | null) => {
+      const cfg = cfgOverride ?? paymentConfig;
+      setActivePayingOrderId(order.id);
+      setHighlightedKode(order.kode);
+      setError("");
+
+      await openMidtransSnapPayment({
+        snapToken: order.snapToken,
+        snapRedirectUrl: order.snapRedirectUrl,
+        config: cfg,
+        callbacks: {
+          onSuccess: () => {
+            void handleSyncPayment(order.id, { autoOpenReceipt: true });
+          },
+          onPending: () => {
+            setNotice(
+              "Instruksi pembayaran sudah dibuat. Jika Anda memakai Simulator Midtrans Sandbox, klik tombol Simulator di atas — halaman ini otomatis mendeteksi status Lunas setiap 3 detik."
+            );
+            void handleSyncPayment(order.id, { autoOpenReceipt: true, silent: true });
+          },
+          onError: () => {
+            setError("Pembayaran belum berhasil diproses di Midtrans. Silakan coba lagi.");
+          },
+          onClose: () => {
+            void handleSyncPayment(order.id, { autoOpenReceipt: true, silent: true });
+          },
+        },
+      });
+    },
+    [paymentConfig, handleSyncPayment]
+  );
+
+  // Inisialisasi daftar pesanan, konfigurasi publik Midtrans, serta auto-launch popup / auto-sync dari URL
   useEffect(() => {
+    const payingParam = searchParams.get("paying")?.trim() || "";
     const orderIdParam = searchParams.get("order_id")?.trim() || "";
     const kodeParam = searchParams.get("kode")?.trim() || "";
 
@@ -87,50 +189,211 @@ function CustomerOrdersContent() {
       setHighlightedKode(kodeParam);
     }
 
-    void loadOrders().then(async (list) => {
-      if (!orderIdParam || autoSyncHandledRef.current === orderIdParam) return;
-      autoSyncHandledRef.current = orderIdParam;
-      setHighlightedKode(orderIdParam);
+    let cancelled = false;
 
-      const matched = list.find(
-        (o: any) => o.midtransOrderId === orderIdParam || o.kode === orderIdParam
-      );
-      if (matched) {
-        const payKey = String(matched.paymentStatus || "").toUpperCase();
-        if (payKey === "PAID" || payKey === "SETTLEMENT") {
-          setNotice("Pembayaran Berhasil! Pesanan Anda sedang menunggu konfirmasi dapur SOJU.");
-          setReceiptOrderId(matched.id);
-        } else {
-          await handleSyncPayment(matched.id, true);
+    void Promise.all([
+      loadOrders(),
+      customerApi
+        .getPaymentConfig()
+        .then((res) => res.data ?? null)
+        .catch(() => null),
+    ]).then(async ([list, cfg]) => {
+      if (cancelled) return;
+      if (cfg) setPaymentConfig(cfg);
+
+      // 1. Baru selesai checkout (?paying=<id>) -> langsung buka popup Snap.js di atas halaman user + mulai auto-polling
+      if (payingParam && autoLaunchHandledRef.current !== `paying:${payingParam}`) {
+        autoLaunchHandledRef.current = `paying:${payingParam}`;
+        const targetId = Number(payingParam);
+        const matched = list.find((o: any) => Number(o.id) === targetId);
+        if (matched && isOrderUnpaidMidtrans(matched)) {
+          await launchPaymentPopup(matched, cfg);
+        }
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", "/dashboard-customer/pesanan");
+        }
+        return;
+      }
+
+      // 2. Kembali dari redirect Midtrans (?order_id=<kode>) -> langsung sync & buka Struk Digital
+      if (orderIdParam && autoLaunchHandledRef.current !== `return:${orderIdParam}`) {
+        autoLaunchHandledRef.current = `return:${orderIdParam}`;
+        setHighlightedKode(orderIdParam);
+
+        const matched = list.find(
+          (o: any) => o.midtransOrderId === orderIdParam || o.kode === orderIdParam
+        );
+        if (matched) {
+          const payKey = String(matched.paymentStatus || "").toUpperCase();
+          if (payKey === "PAID" || payKey === "SETTLEMENT") {
+            setNotice(
+              "Pembayaran Berhasil! Pesanan Anda telah lunas dan sedang menunggu konfirmasi dapur SOJU."
+            );
+            setReceiptOrderId(matched.id);
+          } else {
+            setActivePayingOrderId(matched.id);
+            await handleSyncPayment(matched.id, { autoOpenReceipt: true });
+          }
+        }
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", "/dashboard-customer/pesanan");
         }
       }
-
-      if (typeof window !== "undefined") {
-        window.history.replaceState({}, "", "/dashboard-customer/pesanan");
-      }
     });
-  }, [searchParams, loadOrders, handleSyncPayment]);
 
-  // Sinkronkan ulang ketika pengguna kembali dari tab pembayaran Midtrans
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, loadOrders, launchPaymentPopup, handleSyncPayment]);
+
+  // Tentukan pesanan Midtrans PENDING yang aktif dipantau secara otomatis
+  const activePayingOrder = useMemo(() => {
+    if (activePayingOrderId !== null) {
+      const explicit = orders.find((o) => o.id === activePayingOrderId);
+      if (explicit && isOrderUnpaidMidtrans(explicit)) return explicit;
+    }
+    return orders.find((o) => isOrderUnpaidMidtrans(o)) ?? null;
+  }, [orders, activePayingOrderId]);
+
+  // Auto-polling loop setiap 3 detik selama ada pesanan Midtrans yang menunggu pembayaran!
+  // Begitu user klik "Bayar" di Midtrans Sandbox Simulator (di tab mana pun), halaman ini otomatis
+  // berubah ke Lunas + Menunggu Konfirmasi Dapur dan membuka Struk Digital.
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState !== "visible") return;
-      const pending = orders.find((o) => {
-        const key = String(o.paymentStatus || "").toUpperCase();
-        return key === "PENDING" || key === "UNPAID";
-      });
-      if (pending) {
-        void handleSyncPayment(pending.id, true);
-      } else {
-        void loadOrders();
+    if (!activePayingOrder) return;
+    const targetId = activePayingOrder.id;
+
+    const tick = async () => {
+      if (pollBusyRef.current) return;
+      pollBusyRef.current = true;
+      try {
+        await handleSyncPayment(targetId, { autoOpenReceipt: true, silent: true });
+      } finally {
+        pollBusyRef.current = false;
       }
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [orders, handleSyncPayment, loadOrders]);
+
+    const interval = window.setInterval(() => {
+      void tick();
+    }, 3000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void tick();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [activePayingOrder, handleSyncPayment]);
+
+  const isSandboxMode = paymentConfig ? !paymentConfig.isProduction : true;
+  const simulatorUrl =
+    paymentConfig?.simulatorUrl || "https://simulator.sandbox.midtrans.com/";
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Banner Pemantauan Pembayaran Aktif (Auto-Loop setiap 3 detik + Salin ID + Link Simulator Sandbox) */}
+      {activePayingOrder && (
+        <section
+          role="region"
+          aria-label="Pembayaran Midtrans aktif"
+          className="rounded-3xl border-2 border-[#93C5FD] bg-[#F0F7FF] p-5 shadow-sm sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="mt-1.5 flex size-3 shrink-0">
+                <span className="absolute inline-flex size-3 animate-ping rounded-full bg-[#2563EB] opacity-75" />
+                <span className="relative inline-flex size-3 rounded-full bg-[#1D4ED8]" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                  Pemantauan Otomatis Aktif (Cek Tiap 3 Detik)
+                </p>
+                <h2 className="mt-1 text-lg font-bold text-[#0F172A]">
+                  Menunggu Pembayaran · {money(activePayingOrder.total)}
+                </h2>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-[#334155]">
+                  Selesaikan pembayaran di Midtrans. Begitu pembayaran berhasil (termasuk lewat Simulator Midtrans Sandbox), halaman ini akan <strong>otomatis berubah menjadi Lunas</strong> dan menampilkan <strong>Struk Digital</strong> tanpa perlu refresh manual.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[#BFDBFE] bg-white px-4 py-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              ID Pesanan:
+            </span>
+            <code className="font-mono text-[13.5px] font-bold text-[#0F172A]">
+              {activePayingOrder.midtransOrderId || activePayingOrder.kode}
+            </code>
+            <button
+              type="button"
+              onClick={() =>
+                void copyOrderCode(
+                  activePayingOrder.midtransOrderId || activePayingOrder.kode
+                )
+              }
+              className="ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
+            >
+              {copiedKey === (activePayingOrder.midtransOrderId || activePayingOrder.kode)
+                ? "✓ Tersalin!"
+                : "Salin ID Pesanan"}
+            </button>
+          </div>
+
+          {isSandboxMode && (
+            <p className="mt-3 rounded-xl bg-white/80 px-3.5 py-2.5 text-[13px] leading-relaxed text-[#1E3A8A]">
+              <strong>Cara Demo Midtrans Sandbox:</strong> Klik <strong>Buka Pembayaran Midtrans</strong> → pilih metode (mis. Virtual Account / QRIS) → salin nomor VA/QR dari layar Midtrans → buka <strong>Simulator Sandbox</strong>, tempel &amp; klik <strong>Bayar</strong>. Dalam 3 detik halaman SOJU otomatis lanjut ke <strong>Lunas &amp; Menunggu Konfirmasi Dapur</strong>.
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void launchPaymentPopup(activePayingOrder)}
+              className="inline-flex min-h-[44px] items-center rounded-full bg-[#1E3A8A] px-5 text-[14px] font-bold text-white transition hover:opacity-95"
+            >
+              Buka Pembayaran Midtrans
+            </button>
+            {isSandboxMode && (
+              <a
+                href={simulatorUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-[#1E3A8A] bg-white px-4 text-[13.5px] font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
+              >
+                Buka Simulator Sandbox ↗
+              </a>
+            )}
+            {activePayingOrder.snapRedirectUrl && (
+              <a
+                href={activePayingOrder.snapRedirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-[#CBD5E1] bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Buka di Tab Baru ↗
+              </a>
+            )}
+            <button
+              type="button"
+              disabled={syncingId === activePayingOrder.id}
+              onClick={() =>
+                void handleSyncPayment(activePayingOrder.id, { autoOpenReceipt: true })
+              }
+              className="inline-flex min-h-[44px] items-center rounded-full border border-[#059669] bg-white px-4 text-[13.5px] font-bold text-[#047857] transition hover:bg-[#ECFDF5] disabled:opacity-50"
+            >
+              {syncingId === activePayingOrder.id ? "Mengecek..." : "Cek Status Sekarang"}
+            </button>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-3xl border bg-white p-5 sm:p-6" style={{ borderColor: "#E2E7FF" }}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -235,13 +498,11 @@ function CustomerOrdersContent() {
         orders.map((order) => {
           const payKey = String(order.paymentStatus || "UNPAID").toUpperCase();
           const payInfo = paymentBadge[payKey] || paymentBadge.UNPAID;
-          const canPay =
-            (payKey === "PENDING" || payKey === "UNPAID") &&
-            typeof order.snapRedirectUrl === "string" &&
-            /^https?:\/\//i.test(order.snapRedirectUrl);
+          const canPay = isOrderUnpaidMidtrans(order);
           const isPaid = payKey === "PAID" || payKey === "SETTLEMENT";
           const methodLabel = order.paymentMethod || order.paymentType;
           const showReceipt = receiptOrderId === order.id;
+          const orderRef = order.midtransOrderId || order.kode;
           const isHighlighted =
             highlightedKode !== null &&
             (order.kode === highlightedKode || order.midtransOrderId === highlightedKode);
@@ -256,9 +517,18 @@ function CustomerOrdersContent() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4" style={{ borderColor: "#EEF0F5" }}>
                 <div>
-                  <p className="text-[15px] font-bold" style={{ color: "#131B2E" }}>
-                    {order.kode}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-mono text-[14.5px] font-bold" style={{ color: "#131B2E" }}>
+                      {order.kode}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void copyOrderCode(orderRef)}
+                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11.5px] font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
+                    >
+                      {copiedKey === orderRef ? "✓ Tersalin" : "Salin ID"}
+                    </button>
+                  </div>
                   <p className="mt-1 text-xs" style={{ color: "#757682" }}>
                     {new Date(order.dibuatPada).toLocaleString("id-ID")}
                   </p>
@@ -296,16 +566,19 @@ function CustomerOrdersContent() {
                 <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t pt-4" style={{ borderColor: "#EEF0F5" }}>
                   {canPay && (
                     <>
-                      <a
-                        href={order.snapRedirectUrl}
+                      <button
+                        type="button"
+                        onClick={() => void launchPaymentPopup(order)}
                         className="inline-flex min-h-[42px] items-center rounded-full bg-[#1E3A8A] px-5 py-2 text-[13.5px] font-bold text-white transition hover:opacity-90"
                       >
                         Bayar via Midtrans
-                      </a>
+                      </button>
                       <button
                         type="button"
                         disabled={syncingId === order.id}
-                        onClick={() => void handleSyncPayment(order.id, true)}
+                        onClick={() =>
+                          void handleSyncPayment(order.id, { autoOpenReceipt: true })
+                        }
                         className="inline-flex min-h-[42px] items-center rounded-full border border-[#CBD5E1] bg-white px-4 py-2 text-[13.5px] font-bold text-[#1E3A8A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
                       >
                         {syncingId === order.id ? "Mengecek..." : "Cek Status Pembayaran"}
@@ -356,7 +629,7 @@ function CustomerOrdersContent() {
                     {order.namaPenerima && <p>Penerima: {order.namaPenerima}</p>}
                   </div>
 
-                  <div className="my-3 border-y border-dashed border-[#A7F3D0] py-2.5 space-y-1">
+                  <div className="my-3 space-y-1 border-y border-dashed border-[#A7F3D0] py-2.5">
                     {(order.item || []).map((item: any) => (
                       <div key={item.id} className="flex justify-between gap-2 text-[13px]">
                         <span>
