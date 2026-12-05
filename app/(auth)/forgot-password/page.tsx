@@ -108,41 +108,24 @@ export default function UnifiedForgotPasswordPage() {
               </div>
 
               {submittedMessage ? (
-                <div className="space-y-5">
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="rounded-2xl border border-[#82F5C1] bg-[#82F5C1]/20 p-4 text-[13px] leading-5 text-[#00236F]"
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#82F5C1] text-[#00236F]">
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      </span>
-                      <div className="space-y-1">
-                        <p className="font-bold text-[#00236F]">Permintaan terkirim</p>
-                        <p className="text-[#00236F]/85">{submittedMessage}</p>
-                      </div>
-                    </div>
+                <div className="space-y-6 py-4 text-center">
+                  <div className="space-y-2.5" role="status" aria-live="polite">
+                    <h2 className="text-[24px] font-bold tracking-[-.02em] text-[#111827]">
+                      Cek Email Kamu
+                    </h2>
+                    <p className="mx-auto max-w-[340px] text-[14px] leading-relaxed text-[#64748B]">
+                      Kami telah mengirimkan tautan pemulihan kata sandi ke{" "}
+                      <span className="font-semibold text-[#1E293B]">{email.trim()}</span>.
+                      Klik tautan tersebut untuk mengatur ulang kata sandi akun SOJU FnB kamu.
+                    </p>
                   </div>
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3 pt-1">
                     <Link
                       href="/login"
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0244FF] px-5 text-[14px] font-bold text-white shadow-[0_8px_18px_rgba(2,68,255,.22)] transition-colors hover:bg-[#00236F]"
+                      className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,.22)] transition-colors hover:bg-[#0B57D0]"
                     >
-                      Kembali ke halaman masuk
+                      Lanjutkan
                     </Link>
                     <button
                       type="button"
@@ -150,7 +133,7 @@ export default function UnifiedForgotPasswordPage() {
                         setSubmittedMessage("");
                         setError("");
                       }}
-                      className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#E2E7FF] bg-[#FAF8FF] px-4 text-[13px] font-semibold text-[#00236F] transition-colors hover:bg-[#F2F3FF]"
+                      className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white px-4 text-[13.5px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC]"
                     >
                       Kirim ulang ke email lain
                     </button>

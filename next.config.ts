@@ -45,9 +45,24 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
 ];
 
+const backendApiOrigin = (process.env.BACKEND_API_ORIGIN || "")
+  .trim()
+  .replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: "standalone",
+  async rewrites() {
+    if (!backendApiOrigin) {
+      return [];
+    }
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendApiOrigin}/api/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },

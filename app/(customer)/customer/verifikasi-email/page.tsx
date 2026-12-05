@@ -2,13 +2,13 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { customerApi } from "@/lib/customerApi";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TECHNICAL_ERROR_PATTERN = /fetch|load failed|network|an error occurred|http error/i;
 const GENERIC_RESEND_MESSAGE =
-  "Jika email terdaftar dan belum terverifikasi, tautan verifikasi baru telah dikirim ke email Anda.";
+  "Tautan verifikasi baru telah dikirim ke email kamu. Silakan cek kotak masuk atau folder spam.";
 
 function resolveErrorMessage(cause: unknown, fallback: string): string {
   if (cause instanceof TypeError) return fallback;
@@ -21,26 +21,64 @@ function resolveErrorMessage(cause: unknown, fallback: string): string {
   return fallback;
 }
 
+function resolveSafeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/dashboard-customer/pesanan";
+  }
+  return raw;
+}
+
 type VerifyStatus = "idle" | "verifying" | "verified" | "error";
 type VerifyEmailResponse = Awaited<ReturnType<typeof customerApi.verifyEmail>>;
 type VerifyResult = {
   token: string;
   status: "verified" | "error";
   message: string;
+  nama: string;
   email: string;
 };
 
 function CustomerVerifyEmailContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token")?.trim() ?? "";
+  const queryState = searchParams.get("state")?.trim() ?? "";
+  const queryName = searchParams.get("nama")?.trim() ?? "";
+  const queryEmail = searchParams.get("email")?.trim() ?? "";
+  const source = searchParams.get("source")?.trim().toLowerCase() ?? "web";
+  const nextPath = resolveSafeNextPath(searchParams.get("next"));
+
   const inFlightRef = useRef<{ token: string; promise: Promise<VerifyEmailResponse> } | null>(null);
 
+  const [onboardingStep, setOnboardingStep] = useState<"welcome" | "sent">(
+    queryState === "welcome" ? "welcome" : "sent"
+  );
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
-
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(queryEmail);
   const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [resendError, setResendError] = useState("");
   const [resendMessage, setResendMessage] = useState("");
+
+  useEffect(() => {
+    if (queryState === "welcome" || queryState === "sent") {
+      setOnboardingStep(queryState);
+    }
+  }, [queryState]);
+
+  useEffect(() => {
+    if (queryEmail) {
+      setEmail(queryEmail);
+    }
+  }, [queryEmail]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   const verifyStatus: VerifyStatus = !token
     ? "idle"
@@ -48,6 +86,7 @@ function CustomerVerifyEmailContent() {
       ? verifyResult.status
       : "verifying";
   const verifyMessage = verifyResult?.token === token ? verifyResult.message : "";
+  const verifiedName = verifyResult?.token === token ? verifyResult.nama : "";
   const verifiedEmail = verifyResult?.token === token ? verifyResult.email : "";
 
   useEffect(() => {
@@ -68,6 +107,7 @@ function CustomerVerifyEmailContent() {
         setVerifyResult({
           token,
           status: "verified",
+          nama: response.data?.nama?.trim() || "Pelanggan",
           email: response.data?.email || "",
           message: response.message || "Email Anda berhasil diverifikasi.",
         });
@@ -77,10 +117,11 @@ function CustomerVerifyEmailContent() {
         setVerifyResult({
           token,
           status: "error",
+          nama: "",
           email: "",
           message: resolveErrorMessage(
             cause,
-            "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Anda dapat mengirim ulang email verifikasi di bawah ini."
+            "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Kamu dapat mengirim ulang email verifikasi di bawah ini."
           ),
         });
       });
@@ -90,9 +131,8 @@ function CustomerVerifyEmailContent() {
     };
   }, [token]);
 
-  async function handleResend(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedEmail = email.trim();
+  async function triggerResend(targetEmail: string) {
+    const trimmedEmail = targetEmail.trim();
     if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
       setResendError("Masukkan alamat email yang valid.");
       return;
@@ -104,6 +144,7 @@ function CustomerVerifyEmailContent() {
     try {
       const response = await customerApi.resendVerification(trimmedEmail);
       setResendMessage(response.message || GENERIC_RESEND_MESSAGE);
+      setCooldown(60);
     } catch (cause) {
       setResendError(
         resolveErrorMessage(
@@ -116,82 +157,189 @@ function CustomerVerifyEmailContent() {
     }
   }
 
+  async function handleResendSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await triggerResend(email);
+  }
+
+  // Screen 1 & Screen 2 — Pasca-daftar (Welcome -> Cek Email Kamu)
+  if (!token && (queryState === "welcome" || queryState === "sent")) {
+    const displayName = queryName || "Pelanggan";
+    const displayEmail = queryEmail || email || "email kamu";
+
+    if (onboardingStep === "welcome") {
+      return (
+        <div className="c-rise mx-auto flex min-h-[68vh] w-full max-w-[440px] flex-col items-center justify-between rounded-3xl border border-[#E2E8F0] bg-white px-7 py-12 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
+          <div />
+          <div className="space-y-2">
+            <p className="text-[26px] font-normal leading-snug tracking-[-0.02em] text-[#111827]">
+              Halo <span className="font-bold text-[#111827]">{displayName}</span>
+            </p>
+            <h1 className="text-[22px] font-normal leading-snug tracking-[-0.015em] text-[#111827]">
+              Selamat Datang di <span className="font-semibold text-[#1565F5]">SOJU FnB</span>
+            </h1>
+          </div>
+
+          <div className="w-full pt-10">
+            <button
+              type="button"
+              onClick={() => setOnboardingStep("sent")}
+              className="c-press inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,0.22)] transition-colors hover:bg-[#0B57D0]"
+            >
+              Lanjutkan
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="c-rise mx-auto flex min-h-[68vh] w-full max-w-[440px] flex-col items-center justify-center rounded-3xl border border-[#E2E8F0] bg-white px-7 py-12 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
+        <div className="w-full space-y-6">
+          <div className="space-y-3">
+            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#111827]">
+              Cek Email Kamu
+            </h1>
+            <p className="mx-auto max-w-[330px] text-[14px] leading-relaxed text-[#64748B]">
+              Kami telah mengirimkan tautan verifikasi ke{" "}
+              <span className="font-semibold text-[#1E293B]">{displayEmail}</span>.
+              <br />
+              Klik tautan tersebut kapan saja untuk memverifikasi akunmu.
+            </p>
+          </div>
+
+          {resendMessage && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-4 py-3 text-[13px] leading-relaxed text-[#166534]"
+            >
+              {resendMessage}
+            </p>
+          )}
+
+          {resendError && (
+            <p
+              role="alert"
+              aria-live="polite"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] leading-relaxed text-red-700"
+            >
+              {resendError}
+            </p>
+          )}
+
+          <div className="space-y-3 pt-4">
+            <button
+              type="button"
+              onClick={() => router.replace(nextPath)}
+              className="c-press inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,0.22)] transition-colors hover:bg-[#0B57D0]"
+            >
+              Lanjutkan
+            </button>
+
+            {queryEmail && (
+              <button
+                type="button"
+                disabled={resending || cooldown > 0}
+                onClick={() => void triggerResend(queryEmail)}
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-[13.5px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {resending
+                  ? "Mengirim ulang…"
+                  : cooldown > 0
+                    ? `Kirim ulang email (${cooldown} dtk)`
+                    : "Kirim ulang email verifikasi"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Screen 5 — Berhasil Verifikasi (Minimalis putih persis mockup)
+  if (verifyStatus === "verified") {
+    const isMobileSource = source === "mobile";
+    const continueHref = customerApi.isAuthenticated() ? nextPath : "/login";
+
+    return (
+      <div className="c-rise mx-auto flex min-h-[68vh] w-full max-w-[440px] flex-col items-center justify-center rounded-3xl border border-[#E2E8F0] bg-white px-7 py-12 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
+        <div className="w-full space-y-8" role="status" aria-live="polite">
+          <div className="space-y-2">
+            <p className="text-[28px] font-normal leading-tight tracking-[-0.02em] text-[#2D1B4E]">
+              Halo! <span className="font-bold text-[#1E1B4B]">{verifiedName || "Pelanggan"}</span>
+            </p>
+            <h1 className="text-[17px] font-medium leading-relaxed text-[#3B2A5A]">
+              Akun Kamu Sudah Diverifikasi
+            </h1>
+            {verifiedEmail && (
+              <p className="pt-1 text-[13px] text-[#64748B]">{verifiedEmail}</p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {isMobileSource ? (
+              <>
+                <a
+                  href="soju://email-verified"
+                  className="c-press inline-flex h-13 w-full items-center justify-center rounded-full bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_22px_rgba(21,101,245,0.24)] transition-colors hover:bg-[#0B57D0]"
+                >
+                  Lanjutkan ke SOJU FnB
+                </a>
+                <Link
+                  href={continueHref}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white px-5 text-[14px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC]"
+                >
+                  Lanjutkan di Web
+                </Link>
+              </>
+            ) : (
+              <Link
+                href={continueHref}
+                className="c-press inline-flex h-13 w-full items-center justify-center rounded-full bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_22px_rgba(21,101,245,0.24)] transition-colors hover:bg-[#0B57D0]"
+              >
+                Lanjutkan ke SOJU FnB
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Verifying / Error / Kirim Ulang manual
   return (
-    <div
-      className="c-rise mx-auto max-w-[460px] rounded-3xl border bg-white p-6 shadow-sm sm:p-8"
-      style={{ borderColor: "#E2E7FF" }}
-    >
-      <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "#0244FF" }}>
-        Verifikasi Akun SOJU
+    <div className="c-rise mx-auto w-full max-w-[460px] rounded-3xl border border-[#E2E8F0] bg-white p-7 shadow-[0_12px_36px_rgba(15,23,42,0.05)] sm:p-8">
+      <p className="text-xs font-bold uppercase tracking-widest text-[#1565F5]">
+        Verifikasi Akun SOJU FnB
       </p>
-      <h1 className="mt-2 text-2xl font-bold" style={{ color: "#00236F" }}>
-        Verifikasi email
+      <h1 className="mt-2 text-2xl font-bold text-[#111827]">
+        {verifyStatus === "verifying" ? "Memverifikasi Email…" : "Verifikasi Email"}
       </h1>
 
       {verifyStatus === "verifying" && (
-        <div role="status" aria-live="polite" className="mt-6 flex flex-col items-center gap-3 rounded-2xl bg-[#FAF8FF] p-6 text-center">
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-6 flex flex-col items-center gap-3 rounded-2xl bg-[#F8FAFC] p-6 text-center"
+        >
           <span
             aria-hidden="true"
-            className="size-8 animate-spin rounded-full border-[3px] border-[#0244FF]/25 border-t-[#0244FF]"
+            className="size-8 animate-spin rounded-full border-[3px] border-[#1565F5]/25 border-t-[#1565F5]"
           />
-          <p className="text-sm font-semibold text-[#00236F]">Memverifikasi alamat email Anda…</p>
-          <p className="text-xs text-[#757682]">Mohon tunggu sebentar.</p>
-        </div>
-      )}
-
-      {verifyStatus === "verified" && (
-        <div className="mt-6 space-y-5">
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-2xl border border-[#82F5C1] bg-[#82F5C1]/20 p-4 text-sm leading-6 text-[#00236F]"
-          >
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#82F5C1] text-[#00236F]">
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </span>
-              <div>
-                <p className="font-bold text-[#00236F]">Email berhasil diverifikasi</p>
-                <p className="mt-1 text-[#00236F]/85">{verifyMessage}</p>
-                {verifiedEmail && (
-                  <p className="mt-1 text-xs font-semibold text-[#00236F]">{verifiedEmail}</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5">
-            <Link
-              href="/login"
-              className="c-press inline-flex h-12 w-full items-center justify-center rounded-full text-sm font-bold text-white"
-              style={{ backgroundColor: "#00236F" }}
-            >
-              Masuk ke Akun
-            </Link>
-            <Link
-              href="/dashboard-customer/profil"
-              className="c-press inline-flex h-11 w-full items-center justify-center rounded-full border border-[#DAE2FD] bg-[#FAF8FF] text-sm font-semibold text-[#00236F]"
-            >
-              Buka Profil Customer
-            </Link>
-          </div>
+          <p className="text-[14px] font-semibold text-[#111827]">
+            Memverifikasi alamat email kamu…
+          </p>
+          <p className="text-[13px] text-[#64748B]">Mohon tunggu sebentar.</p>
         </div>
       )}
 
       {verifyStatus === "error" && (
-        <div role="alert" aria-live="polite" className="mt-5 rounded-2xl bg-red-50 p-4 text-sm leading-6 text-red-700">
+        <div
+          role="alert"
+          aria-live="polite"
+          className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-[14px] leading-relaxed text-red-700"
+        >
           <p className="font-semibold">Verifikasi email gagal</p>
           <p className="mt-1">{verifyMessage}</p>
         </div>
@@ -199,36 +347,19 @@ function CustomerVerifyEmailContent() {
 
       {(verifyStatus === "idle" || verifyStatus === "error") && (
         <div className="mt-5">
-          <p className="text-sm leading-6" style={{ color: "#757682" }}>
-            Belum menerima email verifikasi atau tautan sudah kedaluwarsa? Masukkan email akun Anda untuk mengirim ulang tautan verifikasi.
+          <p className="text-[14px] leading-relaxed text-[#64748B]">
+            Belum menerima email verifikasi atau tautan sudah kedaluwarsa? Masukkan email akun SOJU FnB kamu untuk mengirim ulang tautan verifikasi.
           </p>
 
           {resendMessage ? (
             <div
               role="status"
               aria-live="polite"
-              className="mt-5 space-y-4 rounded-2xl border border-[#82F5C1] bg-[#82F5C1]/20 p-4 text-sm leading-6 text-[#00236F]"
+              className="mt-5 space-y-4 rounded-2xl border border-[#86EFAC] bg-[#F0FDF4] p-4 text-[14px] leading-relaxed text-[#166534]"
             >
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#82F5C1] text-[#00236F]">
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                </span>
-                <div>
-                  <p className="font-bold text-[#00236F]">Permintaan terkirim</p>
-                  <p className="mt-1 text-[#00236F]/85">{resendMessage}</p>
-                </div>
+              <div>
+                <p className="font-bold">Cek Email Kamu</p>
+                <p className="mt-1">{resendMessage}</p>
               </div>
               <button
                 type="button"
@@ -236,15 +367,18 @@ function CustomerVerifyEmailContent() {
                   setResendMessage("");
                   setResendError("");
                 }}
-                className="c-press inline-flex h-10 w-full items-center justify-center rounded-full border border-[#00236F]/20 bg-white text-xs font-bold text-[#00236F]"
+                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#BBF7D0] bg-white text-[13.5px] font-semibold text-[#166534]"
               >
                 Kirim ulang ke email lain
               </button>
             </div>
           ) : (
-            <form onSubmit={handleResend} className="mt-5 flex flex-col gap-4" noValidate>
+            <form onSubmit={handleResendSubmit} className="mt-5 flex flex-col gap-4" noValidate>
               <div className="space-y-1.5">
-                <label htmlFor="verify-email" className="block text-xs font-bold uppercase tracking-wider text-[#444651]">
+                <label
+                  htmlFor="verify-email"
+                  className="block text-xs font-bold uppercase tracking-wider text-[#334155]"
+                >
                   Email akun
                 </label>
                 <input
@@ -261,21 +395,24 @@ function CustomerVerifyEmailContent() {
                     if (resendError) setResendError("");
                   }}
                   placeholder="nama@email.com"
-                  className="c-field h-12 w-full rounded-xl border border-[#DAE2FD] bg-white px-4 text-base text-[#131B2E] placeholder:text-[#757682] outline-none focus:border-[#0244FF] disabled:opacity-60 sm:text-sm"
+                  className="c-field h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-4 text-base text-[#111827] placeholder:text-[#94A3B8] outline-none focus:border-[#1565F5] disabled:opacity-60 sm:text-sm"
                 />
               </div>
 
               {resendError && (
-                <p role="alert" aria-live="polite" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                <p
+                  role="alert"
+                  aria-live="polite"
+                  className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+                >
                   {resendError}
                 </p>
               )}
 
               <button
                 type="submit"
-                disabled={resending || !email.trim()}
-                className="c-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                style={{ backgroundColor: "#0244FF" }}
+                disabled={resending || !email.trim() || cooldown > 0}
+                className="c-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1565F5] text-[14px] font-semibold text-white transition-colors hover:bg-[#0B57D0] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {resending && (
                   <span
@@ -283,19 +420,23 @@ function CustomerVerifyEmailContent() {
                     className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
                   />
                 )}
-                {resending ? "Mengirim ulang…" : "Kirim Ulang Email Verifikasi"}
+                {resending
+                  ? "Mengirim ulang…"
+                  : cooldown > 0
+                    ? `Kirim ulang (${cooldown} dtk)`
+                    : "Kirim Ulang Email Verifikasi"}
               </button>
             </form>
           )}
         </div>
       )}
 
-      <div className="mt-6 border-t border-[#E2E7FF] pt-4 text-center">
+      <div className="mt-6 border-t border-[#E2E8F0] pt-4 text-center">
         <Link
           href="/login"
-          className="text-sm font-semibold text-[#00236F] underline-offset-4 hover:text-[#0244FF] hover:underline"
+          className="text-sm font-semibold text-[#1E3A8A] underline-offset-4 hover:text-[#1565F5] hover:underline"
         >
-          ← Kembali ke halaman akun
+          ← Kembali ke halaman masuk
         </Link>
       </div>
     </div>
@@ -304,13 +445,10 @@ function CustomerVerifyEmailContent() {
 
 export default function CustomerVerifyEmailPage() {
   return (
-    <section className="px-5 py-12 sm:py-16" style={{ backgroundColor: "#FAF8FF" }}>
+    <section className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-[#F8FAFC] px-5 py-10 sm:py-14">
       <Suspense
         fallback={
-          <div
-            className="mx-auto max-w-[460px] rounded-3xl border bg-white p-8 text-center text-sm shadow-sm"
-            style={{ borderColor: "#E2E7FF", color: "#757682" }}
-          >
+          <div className="mx-auto max-w-[440px] rounded-3xl border border-[#E2E8F0] bg-white p-8 text-center text-sm text-[#64748B] shadow-sm">
             Memuat halaman verifikasi email…
           </div>
         }

@@ -146,7 +146,15 @@ export function LoginView() {
         nextPath && (nextPath.startsWith("/dashboard-customer") || nextPath.startsWith("/customer"))
           ? nextPath
           : "/dashboard-customer/pesanan";
-      router.replace(destination);
+      const params = new URLSearchParams({
+        state: "welcome",
+        nama: nama.trim(),
+        email: email.trim(),
+      });
+      if (destination !== "/dashboard-customer/pesanan") {
+        params.set("next", destination);
+      }
+      router.replace(`/customer/verifikasi-email?${params.toString()}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Pendaftaran belum berhasil. Silakan coba lagi.");
     } finally {
