@@ -15,7 +15,9 @@ import { ContentTab } from "./ContentTab";
 import { HeadlineModal } from "./HeadlineModal";
 import { Icon } from "./Icon";
 import { MenuTab } from "./MenuTab";
+import { MenuStudioDrawer } from "./MenuStudioDrawer";
 import { ProductModal } from "./ProductModal";
+import type { Product } from "./types";
 import { useCmsData } from "./useCmsData";
 import { useContentEditors } from "./useContentEditors";
 import { useProductEditor } from "./useProductEditor";
@@ -23,8 +25,9 @@ import { StatePanel } from "@/components/feedback/StatePanel";
 
 /** Logic CMS (muat konten, bintang unggulan, edit konten, kelola menu) dari kode teman; tampilannya memakai komponen di atas. */
 export function CmsView() {
-  const [activeTab, setActiveTab] = useState<CmsTab>("content");
+  const [activeTab, setActiveTab] = useState<CmsTab>("menu");
   const [isSuperAdmin, setIsSuperAdmin] = useState(true);
+  const [studioProduct, setStudioProduct] = useState<Product | null>(null);
   const data = useCmsData();
 
   useEffect(() => {
@@ -113,6 +116,7 @@ export function CmsView() {
             starredIds={data.starredIds}
             canDelete={isSuperAdmin}
             onToggleStar={data.toggleStar}
+            onOpenStudio={(p) => setStudioProduct(p)}
             onEdit={(p) => product.openProductModal(p)}
             onDelete={data.deleteProduct}
           />
@@ -124,6 +128,12 @@ export function CmsView() {
       <AboutModal open={editors.aboutModalOpen} onClose={() => editors.setAboutModalOpen(false)} form={editors.aboutForm} onForm={editors.setAboutForm} saving={editors.savingAbout} error={editors.aboutError} onClearError={() => editors.setAboutError("")} onSave={editors.saveAbout} />
       <ContactModal open={editors.contactModalOpen} onClose={() => editors.setContactModalOpen(false)} form={editors.contactForm} onForm={editors.setContactForm} saving={editors.savingContact} error={editors.contactError} onClearError={() => editors.setContactError("")} onSave={editors.saveContact} />
       <ProductModal editor={product} canEditPrice={isSuperAdmin} />
+      <MenuStudioDrawer
+        product={studioProduct}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setStudioProduct(null)}
+        onUpdated={data.loadData}
+      />
       {data.confirmDialog}
     </>
   );

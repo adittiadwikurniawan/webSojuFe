@@ -9,13 +9,16 @@ type ProductRowProps = {
   starred: boolean;
   canDelete?: boolean;
   onToggleStar: () => void;
+  onOpenStudio?: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-export function ProductRow({ product, starred, canDelete = true, onToggleStar, onEdit, onDelete }: ProductRowProps) {
+export function ProductRow({ product, starred, canDelete = true, onToggleStar, onOpenStudio, onEdit, onDelete }: ProductRowProps) {
   const varian = parseVarian(product.varian);
-  const tile = "flex size-8 items-center justify-center rounded-[10px] transition";
+  const totalStok = (product.varianList || []).reduce((sum, v) => sum + Number(v.stok || 0), 0);
+  const lowStockCount = (product.varianList || []).filter((v) => Number(v.stok) <= Number(v.stokMinimum ?? 5)).length;
+  const tile = "flex size-9 items-center justify-center rounded-[10px] transition";
   return (
     <tr className="transition-colors hover:bg-app/70">
       <td className="px-5 py-4">
@@ -62,6 +65,20 @@ export function ProductRow({ product, starred, canDelete = true, onToggleStar, o
       </td>
       <td className="px-5 py-4">
         <div className="flex items-center justify-end gap-1.5">
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={onOpenStudio}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-3 text-[12.5px] font-semibold text-[#1E3A8A] transition hover:bg-[#DBEAFE]"
+            >
+              <span>Varian &amp; Stok</span>
+              {product.varianList && product.varianList.length > 0 && (
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${lowStockCount > 0 ? "bg-amber-200 text-amber-900" : "bg-white text-[#1E3A8A]"}`}>
+                  {totalStok}
+                </span>
+              )}
+            </button>
+          )}
           <button type="button" aria-label="Edit menu" onClick={onEdit} className={tile + " bg-[#e8f0ff] text-brand hover:bg-brand/20"}>
             <Icon name="pencil" size={15} stroke={2} />
           </button>

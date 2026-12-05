@@ -31,6 +31,18 @@ const PATHS = {
       <path d="M9 8h6M9 12h6M9 16h3" />
     </>
   ),
+  pos: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.8" />
+      <path d="M3.5 9.5h17M8.5 14h2.5M14 14h2.5M8.5 17h7.5" />
+    </>
+  ),
+  promo: (
+    <>
+      <path d="M3.5 11.5V6.5a3 3 0 0 1 3-3h5l8.8 8.8a2.1 2.1 0 0 1 0 3l-5 5a2.1 2.1 0 0 1-3 0L3.5 11.5Z" />
+      <circle cx="8.5" cy="8.5" r="1.3" />
+    </>
+  ),
   cms: (
     <>
       <rect x="3" y="4.5" width="18" height="15" rx="3" />
@@ -74,7 +86,7 @@ type SidebarIconProps = Omit<SVGProps<SVGSVGElement>, "name" | "stroke"> & {
   stroke?: number;
 };
 
-export function SidebarIcon({ name, size = 20, stroke = 1.9, ...rest }: SidebarIconProps) {
+export function SidebarIcon({ name, size = 20, stroke = 1.65, ...rest }: SidebarIconProps) {
   return (
     <svg
       width={size}

@@ -28,14 +28,14 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={
-              "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors " +
+              "flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[14px] transition-colors " +
               (active
-                ? "bg-white/10 font-semibold text-white"
-                : "font-medium text-white/75 hover:bg-white/5 hover:text-white")
+                ? "bg-[#EEF4FF] font-semibold text-[#1E3A8A]"
+                : "font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900")
             }
           >
-            <SidebarIcon name={item.icon} size={18} className={active ? "text-sky" : ""} />
-            {item.label}
+            <SidebarIcon name={item.icon} size={19} stroke={1.65} className={active ? "text-[#1565F5]" : "text-slate-500"} />
+            <span className="truncate">{item.label}</span>
           </Link>
         );
       })}

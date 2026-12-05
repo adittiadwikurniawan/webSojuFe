@@ -1159,11 +1159,217 @@ export const notificationsApi = {
     }),
 };
 
+export interface ProductVariantItem {
+  id: number;
+  produkId: number;
+  namaVarian: string;
+  sku?: string | null;
+  harga: number;
+  hargaMinimum: number;
+  stok: number;
+  stokMinimum: number;
+  beratGram?: number | null;
+  expiredPada?: string | null;
+  aktif: boolean;
+}
+
+export const productVariantsApi = {
+  getByProduct: (productId: number) =>
+    apiRequest<{ success: boolean; data: ProductVariantItem[] }>(`/products/${productId}/variants`),
+
+  create: (
+    productId: number,
+    payload: {
+      namaVarian: string;
+      sku?: string | null;
+      harga: number;
+      hargaMinimum: number;
+      stok?: number;
+      stokMinimum?: number;
+      beratGram?: number | null;
+      expiredPada?: string | null;
+      aktif?: boolean;
+    }
+  ) =>
+    apiRequest<{ success: boolean; data: ProductVariantItem }>(`/products/${productId}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  update: (productId: number, variantId: number, payload: Partial<ProductVariantItem>) =>
+    apiRequest<{ success: boolean; data: ProductVariantItem }>(
+      `/products/${productId}/variants/${variantId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adjustStock: (
+    productId: number,
+    variantId: number,
+    payload: { stok?: number; delta?: number; expiredPada?: string | null }
+  ) =>
+    apiRequest<{ success: boolean; data: ProductVariantItem }>(
+      `/products/${productId}/variants/${variantId}/stock`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  delete: (productId: number, variantId: number) =>
+    apiRequest<{ success: boolean; data: { message: string } }>(
+      `/products/${productId}/variants/${variantId}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+};
+
+export type PromoRuleType = 'PROMO_PUBLIK' | 'FLASH_SALE' | 'GROSIR' | 'MEMBER';
+export type PromoDiscountKind = 'NOMINAL' | 'PERSEN';
+
+export interface PromoRuleItem {
+  id: number;
+  nama: string;
+  tipe: PromoRuleType;
+  tipePotongan: PromoDiscountKind;
+  nilai: number;
+  minQty: number;
+  produkId: number | null;
+  produkVarianId: number | null;
+  berlakuMulai: string;
+  berlakuSampai: string;
+  kuotaTotal: number | null;
+  terpakai: number;
+  limitPerUser: number | null;
+  prioritas: number;
+  bolehDigabung: boolean;
+  aktif: boolean;
+  produk?: { id: number; namaBarang: string } | null;
+  produkVarian?: { id: number; namaVarian: string } | null;
+}
+
+export interface VoucherItem {
+  id: number;
+  kode: string;
+  nama: string;
+  tipePotongan: PromoDiscountKind;
+  nilai: number;
+  minBelanja: number;
+  maksPotongan: number | null;
+  berlakuMulai: string;
+  berlakuSampai: string;
+  kuotaTotal: number | null;
+  terpakai: number;
+  limitPerUser: number;
+  bolehDigabung: boolean;
+  aktif: boolean;
+}
+
+export interface PricingSimulationResponse {
+  subtotalNormal: number;
+  totalHargaMinimum: number;
+  ongkir: number;
+  diskonPromo: number;
+  diskonVoucher: number;
+  totalDiskon: number;
+  totalAkhir: number;
+  terkunciHargaMinimum: boolean;
+  aturanDipakai: Array<{ id: number; nama: string; tipe: PromoRuleType; potongan: number }>;
+  voucherDipakai: { id: number; kode: string; nama: string; potongan: number } | null;
+  alasanVoucherDitolak: string | null;
+}
+
+export const promosApi = {
+  getAll: (tipe?: PromoRuleType) =>
+    apiRequest<{
+      success: boolean;
+      data: { rules: PromoRuleItem[]; vouchers: VoucherItem[] };
+    }>(tipe ? `/promos?tipe=${encodeURIComponent(tipe)}` : '/promos'),
+
+  simulate: (payload: {
+    items: Array<{
+      produkId?: number;
+      produkVarianId?: number | null;
+      nama?: string;
+      qty: number;
+      hargaNormal?: number;
+      hargaMinimum?: number;
+    }>;
+    voucherKode?: string;
+    isMember?: boolean;
+    previewRules?: Array<Partial<PromoRuleItem>>;
+    previewVoucher?: Partial<VoucherItem> | null;
+  }) =>
+    apiRequest<{ success: boolean; data: PricingSimulationResponse }>('/promos/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createRule: (payload: Partial<PromoRuleItem>) =>
+    apiRequest<{ success: boolean; data: PromoRuleItem }>('/promos/rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateRule: (id: number, payload: Partial<PromoRuleItem>) =>
+    apiRequest<{ success: boolean; data: PromoRuleItem }>(`/promos/rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteRule: (id: number) =>
+    apiRequest<{ success: boolean; data: { message: string } }>(`/promos/rules/${id}`, {
+      method: 'DELETE',
+    }),
+
+  createVoucher: (payload: Partial<VoucherItem>) =>
+    apiRequest<{ success: boolean; data: VoucherItem }>('/promos/vouchers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateVoucher: (id: number, payload: Partial<VoucherItem>) =>
+    apiRequest<{ success: boolean; data: VoucherItem }>(`/promos/vouchers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteVoucher: (id: number) =>
+    apiRequest<{ success: boolean; data: { message: string } }>(`/promos/vouchers/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const posApi = {
+  createOrder: (payload: {
+    namaPelanggan: string;
+    kanal: string;
+    metodeBayar: string;
+    catatan?: string;
+    voucherKode?: string;
+    isMember?: boolean;
+    items: Array<{ produkId: number; produkVarianId?: number | null; qty: number }>;
+  }) =>
+    apiRequest<{
+      success: boolean;
+      data: { transaksi: any; pricing: PricingSimulationResponse };
+    }>('/pos/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 // Export all APIs
 export const api = {
   auth: authApi,
   dashboard: dashboardApi,
   products: productsApi,
+  productVariants: productVariantsApi,
+  promos: promosApi,
+  pos: posApi,
   transactions: transactionsApi,
   orders: ordersApi,
   transactionTypes: transactionTypesApi,
