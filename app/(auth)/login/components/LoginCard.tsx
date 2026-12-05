@@ -141,18 +141,12 @@ export function LoginCard({
                   </button>
                 }
               />
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <Link
-                  href="/customer/lupa-password"
-                  className="font-semibold text-body underline-offset-4 transition hover:text-brand hover:underline"
-                >
-                  Lupa sandi pelanggan?
-                </Link>
+              <div className="flex justify-end text-[13.5px]">
                 <Link
                   href="/forgot-password"
                   className="font-semibold text-[#0244FF] underline-offset-4 transition hover:text-[#00236F] hover:underline"
                 >
-                  Lupa sandi pengelola?
+                  Lupa kata sandi?
                 </Link>
               </div>
             </div>

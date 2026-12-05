@@ -154,6 +154,12 @@ export const authApi = {
       body: JSON.stringify({ email }),
       requiresAuth: false,
     }),
+  unifiedForgotPassword: async (email: string) =>
+    apiRequest<{ success: boolean; data: null; message?: string }>('/auth/unified-forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      requiresAuth: false,
+    }),
   resetPassword: async (token: string, passwordBaru: string) =>
     apiRequest<{ success: boolean; data: null; message?: string }>('/auth/reset-password', {
       method: 'POST',

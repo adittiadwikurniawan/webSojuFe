@@ -29,7 +29,7 @@ function resolveErrorMessage(cause: unknown, fallback: string): string {
   return fallback;
 }
 
-export default function AdminForgotPasswordPage() {
+export default function UnifiedForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -39,14 +39,14 @@ export default function AdminForgotPasswordPage() {
     e.preventDefault();
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
-      setError("Masukkan alamat email admin yang valid.");
+      setError("Masukkan alamat email yang valid.");
       return;
     }
 
     setLoading(true);
     setError("");
     try {
-      const response = await authApi.forgotPassword(trimmedEmail);
+      const response = await authApi.unifiedForgotPassword(trimmedEmail);
       setSubmittedMessage(response.message || GENERIC_CONFIRMATION);
     } catch (err: unknown) {
       setError(
@@ -97,13 +97,13 @@ export default function AdminForgotPasswordPage() {
             <div className="rounded-[24px] border border-[#E2E7FF] bg-white px-6 py-6 shadow-[0_6px_18px_rgba(0,35,111,.05)] sm:px-7 sm:py-7">
               <div className="mb-6">
                 <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-[#0244FF]">
-                  Pemulihan akun admin
+                  Pemulihan Akun SOJU
                 </p>
                 <h1 className="mt-2 text-[24px] font-bold leading-tight tracking-[-.03em] text-[#00236F]">
                   Lupa kata sandi?
                 </h1>
-                <p className="mt-1.5 text-[13px] leading-5 text-body">
-                  Masukkan email akun admin Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.
+                <p className="mt-1.5 text-[14px] leading-relaxed text-body">
+                  Masukkan email akun SOJU Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.
                 </p>
               </div>
 
@@ -184,7 +184,7 @@ export default function AdminForgotPasswordPage() {
 
                   <LoginField
                     id="email"
-                    label="Email admin"
+                    label="Email"
                     type="email"
                     autoComplete="email"
                     inputMode="email"
@@ -195,7 +195,7 @@ export default function AdminForgotPasswordPage() {
                     }}
                     invalid={!!error}
                     disabled={loading}
-                    placeholder="admin@soju.id"
+                    placeholder="nama@email.com"
                   />
 
                   <button
