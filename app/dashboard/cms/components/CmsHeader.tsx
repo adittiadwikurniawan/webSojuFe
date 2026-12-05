@@ -16,10 +16,10 @@ export function CmsHeader() {
       <div className="relative z-10 max-w-3xl">
         <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.17em] text-sky">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-sky" />
-          Dapur Soju <span className="font-medium text-white/55">/ CMS System</span>
+          Dapur SOJU <span className="font-medium text-white/55">/ Menu &amp; Tampilan Toko</span>
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-.035em] sm:text-[34px]">CMS System</h1>
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-.035em] sm:text-[34px]">Menu &amp; Tampilan Toko</h1>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[.08em] text-white/85">
             <span className="size-1.5 rounded-full bg-ok" />
             Halaman Customer

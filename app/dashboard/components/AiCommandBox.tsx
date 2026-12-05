@@ -12,8 +12,8 @@ export function AiCommandBox() {
         </span>
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[.12em] text-brand">Asisten pintar</p>
-          <h2 className="mt-0.5 text-base font-bold tracking-[-.02em]">BukuKita AI</h2>
-          <p className="text-sm text-body">Catat transaksi atau cek laba di Asisten AI.</p>
+          <h2 className="mt-0.5 text-base font-bold tracking-[-.02em]">Asisten AI SOJU</h2>
+          <p className="text-sm text-body">Catat transaksi atau cek ringkasan penjualan lewat chat.</p>
         </div>
       </div>
 

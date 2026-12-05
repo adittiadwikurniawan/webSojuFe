@@ -2,6 +2,7 @@ import { Button } from "./Button";
 import { Field } from "./Field";
 import { Modal } from "./Modal";
 import type { TextForm } from "./types";
+import { StateBanner } from "@/components/feedback/StateBanner";
 
 type HeadlineModalProps = {
   open: boolean;
@@ -9,15 +10,17 @@ type HeadlineModalProps = {
   form: TextForm;
   onForm: (updater: (f: TextForm) => TextForm) => void;
   saving: boolean;
+  error?: string;
+  onClearError?: () => void;
   onSave: () => void;
 };
 
-export function HeadlineModal({ open, onClose, form, onForm, saving, onSave }: HeadlineModalProps) {
+export function HeadlineModal({ open, onClose, form, onForm, saving, error, onClearError, onSave }: HeadlineModalProps) {
   return (
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="Halaman customer"
+      eyebrow="Tampilan toko"
       title="Edit Headline Beranda"
       icon="home"
       width={500}
@@ -29,9 +32,36 @@ export function HeadlineModal({ open, onClose, form, onForm, saving, onSave }: H
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Judul" placeholder="Contoh: Selamat Datang di Buku Dapur" value={form.judul} onChange={(v) => onForm((f) => ({ ...f, judul: v }))} required />
-        <Field label="Sub Judul" placeholder="Contoh: Frozen Food & Siap Saji Terbaik" value={form.subJudul} onChange={(v) => onForm((f) => ({ ...f, subJudul: v }))} />
-        <Field label="Deskripsi" type="textarea" placeholder="Deskripsi lengkap untuk beranda..." value={form.deskripsi} onChange={(v) => onForm((f) => ({ ...f, deskripsi: v }))} />
+        {error && <StateBanner title="Headline belum bisa disimpan">{error}</StateBanner>}
+        <Field
+          label="Judul"
+          placeholder="Contoh: Selamat Datang di SOJU Frozen Food"
+          value={form.judul}
+          onChange={(v) => {
+            onClearError?.();
+            onForm((f) => ({ ...f, judul: v }));
+          }}
+          required
+        />
+        <Field
+          label="Sub Judul"
+          placeholder="Contoh: Frozen Food Homemade Higienis & Praktis"
+          value={form.subJudul}
+          onChange={(v) => {
+            onClearError?.();
+            onForm((f) => ({ ...f, subJudul: v }));
+          }}
+        />
+        <Field
+          label="Deskripsi"
+          type="textarea"
+          placeholder="Deskripsi singkat untuk halaman beranda toko..."
+          value={form.deskripsi}
+          onChange={(v) => {
+            onClearError?.();
+            onForm((f) => ({ ...f, deskripsi: v }));
+          }}
+        />
       </div>
     </Modal>
   );

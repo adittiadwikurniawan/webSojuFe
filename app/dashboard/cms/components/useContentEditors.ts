@@ -21,19 +21,23 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
   const [headlineModalOpen, setHeadlineModalOpen] = useState(false);
   const [headlineForm, setHeadlineForm] = useState<TextForm>({ judul: "", subJudul: "", deskripsi: "" });
   const [savingHeadline, setSavingHeadline] = useState(false);
+  const [headlineError, setHeadlineError] = useState("");
 
   // Tentang Kami modal
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [aboutForm, setAboutForm] = useState<TextForm>({ judul: "", subJudul: "", deskripsi: "" });
   const [savingAbout, setSavingAbout] = useState(false);
+  const [aboutError, setAboutError] = useState("");
 
   // Kontak modal
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [contactForm, setContactForm] = useState<ContactForm>({ telepon: "", email: "", alamat: "" });
   const [savingContact, setSavingContact] = useState(false);
+  const [contactError, setContactError] = useState("");
 
   // Open & Save Headline
   const openHeadlineModal = () => {
+    setHeadlineError("");
     if (headlineContent) {
       setHeadlineForm({
         judul: headlineContent.judul || "",
@@ -48,9 +52,10 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
 
   const saveHeadline = async () => {
     if (!headlineForm.judul.trim()) {
-      setNotice("Judul wajib diisi sebelum disimpan.");
+      setHeadlineError("Judul wajib diisi sebelum disimpan.");
       return;
     }
+    setHeadlineError("");
     setSavingHeadline(true);
     try {
       await api.cms.updateContent("headline_beranda", {
@@ -62,7 +67,9 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
       loadData();
       toast.success("Headline beranda tersimpan");
     } catch (error) {
-      setNotice(errMsg(error, "Gagal menyimpan headline. Silakan coba lagi."));
+      const msg = errMsg(error, "Gagal menyimpan headline. Silakan coba lagi.");
+      setHeadlineError(msg);
+      setNotice(msg);
     } finally {
       setSavingHeadline(false);
     }
@@ -70,6 +77,7 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
 
   // Open & Save Tentang Kami
   const openAboutModal = () => {
+    setAboutError("");
     if (aboutContent) {
       setAboutForm({
         judul: aboutContent.judul || "",
@@ -84,9 +92,10 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
 
   const saveAbout = async () => {
     if (!aboutForm.judul.trim()) {
-      setNotice("Judul wajib diisi sebelum disimpan.");
+      setAboutError("Judul wajib diisi sebelum disimpan.");
       return;
     }
+    setAboutError("");
     setSavingAbout(true);
     try {
       await api.cms.updateContent("tentang_kami", {
@@ -98,7 +107,9 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
       loadData();
       toast.success("Konten Tentang Kami tersimpan");
     } catch (error) {
-      setNotice(errMsg(error, "Gagal menyimpan konten Tentang Kami. Silakan coba lagi."));
+      const msg = errMsg(error, "Gagal menyimpan konten Tentang Kami. Silakan coba lagi.");
+      setAboutError(msg);
+      setNotice(msg);
     } finally {
       setSavingAbout(false);
     }
@@ -106,6 +117,7 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
 
   // Open & Save Kontak
   const openContactModal = () => {
+    setContactError("");
     if (contactContent) {
       setContactForm({
         telepon: contactContent.judul || "",
@@ -119,14 +131,15 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
   };
 
   const saveContact = async () => {
-    if (!contactForm.telepon && !contactForm.email && !contactForm.alamat) {
-      setNotice("Isi setidaknya satu informasi kontak sebelum menyimpan.");
+    if (!contactForm.telepon.trim() && !contactForm.email.trim() && !contactForm.alamat.trim()) {
+      setContactError("Isi setidaknya satu informasi kontak sebelum menyimpan.");
       return;
     }
-    if (contactForm.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())) {
-      setNotice("Format email belum valid. Periksa kembali alamat email.");
+    if (contactForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())) {
+      setContactError("Format email belum valid. Periksa kembali alamat email.");
       return;
     }
+    setContactError("");
     setSavingContact(true);
     try {
       await api.cms.updateContent("kontak", {
@@ -138,16 +151,18 @@ export function useContentEditors({ headlineContent, aboutContent, contactConten
       loadData();
       toast.success("Informasi kontak tersimpan");
     } catch (error) {
-      setNotice(errMsg(error, "Gagal menyimpan informasi kontak. Silakan coba lagi."));
+      const msg = errMsg(error, "Gagal menyimpan informasi kontak. Silakan coba lagi.");
+      setContactError(msg);
+      setNotice(msg);
     } finally {
       setSavingContact(false);
     }
   };
 
   return {
-    headlineModalOpen, setHeadlineModalOpen, headlineForm, setHeadlineForm, savingHeadline, openHeadlineModal, saveHeadline,
-    aboutModalOpen, setAboutModalOpen, aboutForm, setAboutForm, savingAbout, openAboutModal, saveAbout,
-    contactModalOpen, setContactModalOpen, contactForm, setContactForm, savingContact, openContactModal, saveContact,
+    headlineModalOpen, setHeadlineModalOpen, headlineForm, setHeadlineForm, savingHeadline, headlineError, setHeadlineError, openHeadlineModal, saveHeadline,
+    aboutModalOpen, setAboutModalOpen, aboutForm, setAboutForm, savingAbout, aboutError, setAboutError, openAboutModal, saveAbout,
+    contactModalOpen, setContactModalOpen, contactForm, setContactForm, savingContact, contactError, setContactError, openContactModal, saveContact,
   };
 }
 
