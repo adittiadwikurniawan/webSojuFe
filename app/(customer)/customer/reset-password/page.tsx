@@ -163,7 +163,7 @@ function CustomerResetPasswordContent() {
           </div>
 
           <Link
-            href="/customer/akun"
+            href="/login"
             className="c-press inline-flex h-12 w-full items-center justify-center rounded-full text-sm font-bold text-white"
             style={{ backgroundColor: "#00236F" }}
           >
@@ -262,7 +262,7 @@ function CustomerResetPasswordContent() {
 
       <div className="mt-6 border-t border-[#E2E7FF] pt-4 text-center">
         <Link
-          href="/customer/akun"
+          href="/login"
           className="text-sm font-semibold text-[#00236F] underline-offset-4 hover:text-[#0244FF] hover:underline"
         >
           ← Kembali ke halaman akun

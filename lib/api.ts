@@ -105,6 +105,41 @@ export const authApi = {
     return response;
   },
 
+  unifiedLogin: async (email: string, password: string) => {
+    const response = await apiRequest<{
+      success: boolean;
+      data: {
+        portal: 'ADMIN' | 'CUSTOMER';
+        role: 'SUPER_ADMIN' | 'ADMIN' | 'CUSTOMER';
+        token: string;
+        refreshToken?: string;
+        user?: any;
+        customer?: any;
+      };
+    }>('/auth/unified-login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+      requiresAuth: false,
+    });
+
+    if (response.success && response.data) {
+      if (response.data.portal === 'ADMIN') {
+        setAdminSessionHint(true);
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem('soju_customer_signed_in');
+          window.localStorage.removeItem('customer_auth_token');
+        }
+      } else {
+        setAdminSessionHint(false);
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('soju_customer_signed_in', '1');
+        }
+      }
+    }
+
+    return response;
+  },
+
   refresh: tryRefreshAdminSession,
 
   getMe: async () => {
@@ -234,10 +269,11 @@ export const publicProductsApi = {
 
 // Transactions API (Entri Transaksi - generic, terikat ke JenisTransaksi)
 export const transactionsApi = {
-  getAll: async (filters?: { business_unit?: string; jenis_transaksi_id?: number; tanggal_mulai?: string; tanggal_selesai?: string; search?: string; page?: number; limit?: number }) => {
+  getAll: async (filters?: { business_unit?: string; jenis_transaksi_id?: number; arah?: 'PEMASUKAN' | 'PENGELUARAN'; tanggal_mulai?: string; tanggal_selesai?: string; search?: string; page?: number; limit?: number }) => {
     const params = new URLSearchParams();
     if (filters?.business_unit) params.append('business_unit', filters.business_unit);
     if (filters?.jenis_transaksi_id) params.append('jenis_transaksi_id', filters.jenis_transaksi_id.toString());
+    if (filters?.arah) params.append('arah', filters.arah);
     if (filters?.tanggal_mulai) params.append('tanggal_mulai', filters.tanggal_mulai);
     if (filters?.tanggal_selesai) params.append('tanggal_selesai', filters.tanggal_selesai);
     if (filters?.search) params.append('search', filters.search);
@@ -1063,6 +1099,60 @@ export const customerCampaignsApi = {
     ),
 };
 
+export interface NotificationItem {
+  id: number;
+  targetType: 'ADMIN' | 'CUSTOMER';
+  tipe: string;
+  judul: string;
+  pesan: string;
+  actionUrl: string | null;
+  meta?: Record<string, unknown> | null;
+  dibacaPada: string | null;
+  dibuatPada: string;
+}
+
+export const notificationsApi = {
+  streamUrl: `${API_BASE_URL}/notifications/stream`,
+
+  getAll: (params?: { limit?: number; unreadOnly?: boolean }) => {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.unreadOnly) query.set('unreadOnly', 'true');
+    const qs = query.toString();
+    return apiRequest<{
+      success: boolean;
+      data: { notifications: NotificationItem[]; unreadCount: number };
+    }>(qs ? `/notifications?${qs}` : '/notifications');
+  },
+
+  getVapidPublicKey: () =>
+    apiRequest<{ success: boolean; data: { publicKey: string; configured: boolean } }>(
+      '/notifications/vapid-public-key'
+    ),
+
+  subscribe: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    apiRequest<{ success: boolean; data: any; message?: string }>('/notifications/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ platform: 'web', ...subscription }),
+    }),
+
+  unsubscribe: (endpoint: string) =>
+    apiRequest<{ success: boolean; message?: string }>('/notifications/subscribe', {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+    }),
+
+  markRead: (id: number) =>
+    apiRequest<{ success: boolean; data: NotificationItem }>(`/notifications/${id}/read`, {
+      method: 'PATCH',
+    }),
+
+  markAllRead: () =>
+    apiRequest<{ success: boolean; data: { updatedCount: number } }>('/notifications/read-all', {
+      method: 'PATCH',
+    }),
+};
+
 // Export all APIs
 export const api = {
   auth: authApi,
@@ -1078,6 +1168,7 @@ export const api = {
   customerOrders: customerOrdersApi,
   customersAdmin: customersAdminApi,
   customerCampaigns: customerCampaignsApi,
+  notifications: notificationsApi,
   freeTables: freeTablesApi,
   cms: cmsApi,
   publicCms: publicCmsApi,

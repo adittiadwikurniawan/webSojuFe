@@ -29,7 +29,7 @@ export function proxy(request: NextRequest) {
       isDevDemoPreview(request);
 
     if (!hasCustomerSession) {
-      const loginUrl = new URL("/customer/akun", request.url);
+      const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);
     }

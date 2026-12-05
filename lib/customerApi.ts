@@ -212,11 +212,63 @@ export const customerApi = {
   getCart: () => request<{ success: boolean; data: CustomerCartItem[] }>("/keranjang"),
   updateCart: (items: Array<Pick<CustomerCartItem, "productId" | "varian" | "jumlah" | "catatan">>) =>
     request<{ success: boolean; data: { jumlahItem: number } }>("/keranjang", { method: "PUT", body: JSON.stringify({ items }) }),
-  checkout: (alamat?: string) => request<{ success: boolean; data: any; message: string }>("/checkout", { method: "POST", body: JSON.stringify({ alamat }) }),
+  checkout: (alamat?: string) =>
+    request<{ success: boolean; data: any; message: string }>("/checkout", {
+      method: "POST",
+      body: JSON.stringify({ alamat, clientSource: "web" }),
+    }),
   getOrders: () => request<{ success: boolean; data: any[] }>("/pesanan"),
   getOrder: (id: number) => request<{ success: boolean; data: any }>(`/pesanan/${id}`),
   syncOrderPayment: (id: number) =>
     request<{ success: boolean; data: any; message?: string }>(`/pesanan/${id}/sync-payment`, {
       method: "POST",
     }),
+  notifications: {
+    streamUrl: `${CUSTOMER_API}/notifications/stream`,
+    getAll: (params?: { limit?: number; unreadOnly?: boolean }) => {
+      const query = new URLSearchParams();
+      if (params?.limit) query.set("limit", String(params.limit));
+      if (params?.unreadOnly) query.set("unreadOnly", "true");
+      const qs = query.toString();
+      return request<{
+        success: boolean;
+        data: {
+          notifications: Array<{
+            id: number;
+            targetType: "ADMIN" | "CUSTOMER";
+            tipe: string;
+            judul: string;
+            pesan: string;
+            actionUrl: string | null;
+            meta?: Record<string, unknown> | null;
+            dibacaPada: string | null;
+            dibuatPada: string;
+          }>;
+          unreadCount: number;
+        };
+      }>(qs ? `/notifications?${qs}` : "/notifications");
+    },
+    getVapidPublicKey: () =>
+      request<{ success: boolean; data: { publicKey: string; configured: boolean } }>(
+        "/notifications/vapid-public-key"
+      ),
+    subscribe: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      request<{ success: boolean; data: any; message?: string }>("/notifications/subscribe", {
+        method: "POST",
+        body: JSON.stringify({ platform: "web", ...subscription }),
+      }),
+    unsubscribe: (endpoint: string) =>
+      request<{ success: boolean; message?: string }>("/notifications/subscribe", {
+        method: "DELETE",
+        body: JSON.stringify({ endpoint }),
+      }),
+    markRead: (id: number) =>
+      request<{ success: boolean; data: any }>(`/notifications/${id}/read`, {
+        method: "PATCH",
+      }),
+    markAllRead: () =>
+      request<{ success: boolean; data: { updatedCount: number } }>("/notifications/read-all", {
+        method: "PATCH",
+      }),
+  },
 };

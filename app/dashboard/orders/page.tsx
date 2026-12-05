@@ -48,8 +48,15 @@ export default function CustomerOrdersAdminPage() {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [highlightedKode, setHighlightedKode] = useState<string | null>(null);
   const load = useCallback(() => api.customerOrders.getAll().then((result) => { setOrders(result.data); setError(""); }).catch((cause) => setError(cause.message)), []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    if (typeof window !== "undefined") {
+      const kode = new URLSearchParams(window.location.search).get("kode")?.trim();
+      if (kode) setHighlightedKode(kode);
+    }
+  }, [load]);
   async function changeStatus(id: number, status: string) {
     setBusyId(id); setError("");
     try { await api.customerOrders.updateStatus(id, status); await load(); }
@@ -74,7 +81,14 @@ export default function CustomerOrdersAdminPage() {
       ) : (
         <div className="flex flex-col gap-4">
           {orders.map((order) => (
-            <article key={order.id} className="rounded-2xl border border-line-soft bg-white p-4 shadow-card sm:p-5">
+            <article
+              key={order.id}
+              className={`rounded-2xl border bg-white p-4 shadow-card transition sm:p-5 ${
+                highlightedKode && order.kode === highlightedKode
+                  ? "border-brand ring-2 ring-brand/30"
+                  : "border-line-soft"
+              }`}
+            >
               <div className="flex flex-col justify-between gap-3 border-b border-line-soft pb-4 sm:flex-row sm:items-start">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

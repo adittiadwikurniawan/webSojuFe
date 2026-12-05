@@ -70,27 +70,28 @@ export function CustomersCrmView() {
   const [formError, setFormError] = useState("");
 
   const loadAll = useCallback(
-    async (opts?: { q?: string; status?: "semua" | "aktif" | "nonaktif" }) => {
+    async (opts?: { q?: string; status?: "semua" | "aktif" | "nonaktif"; superAdmin?: boolean }) => {
       setLoading(true);
       setError("");
       try {
         const q = opts?.q ?? searchQuery;
         const status = opts?.status ?? statusFilter;
+        const canManageCampaigns = opts?.superAdmin ?? isSuperAdmin;
         const [summaryRes, customersRes, campaignsRes] = await Promise.all([
           api.customersAdmin.getSummary(),
           api.customersAdmin.getAll({ q, status, limit: 100 }),
-          api.customerCampaigns.getAll(),
+          canManageCampaigns ? api.customerCampaigns.getAll() : Promise.resolve({ success: true, data: [] as CrmCampaignItem[] }),
         ]);
         if (summaryRes.data) setSummary(summaryRes.data);
         setCustomers(customersRes.data?.customers ?? []);
         setCampaigns(Array.isArray(campaignsRes.data) ? campaignsRes.data : []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Gagal memuat data Pelanggan & CRM.");
+        setError(err instanceof Error ? err.message : "Gagal memuat data Pelanggan & Promo.");
       } finally {
         setLoading(false);
       }
     },
-    [searchQuery, statusFilter]
+    [searchQuery, statusFilter, isSuperAdmin]
   );
 
   useEffect(() => {
@@ -102,11 +103,7 @@ export function CustomersCrmView() {
         const superAdmin = res.data?.peran === "SUPER_ADMIN";
         setIsSuperAdmin(superAdmin);
         setRoleChecked(true);
-        if (superAdmin) {
-          void loadAll();
-        } else {
-          setLoading(false);
-        }
+        void loadAll({ superAdmin });
       })
       .catch(() => {
         if (!active) return;
@@ -117,7 +114,8 @@ export function CustomersCrmView() {
     return () => {
       active = false;
     };
-  }, [loadAll]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleToggleStatus = async (customer: AdminCustomerItem) => {
     if (togglingId !== null) return;
@@ -233,29 +231,25 @@ export function CustomersCrmView() {
     }
   };
 
-  if (roleChecked && !isSuperAdmin) {
-    return (
-      <div className="rounded-2xl border border-line-soft bg-white p-8 text-center shadow-card">
-        <h1 className="text-xl font-bold text-ink">Akses Khusus Super Admin</h1>
-        <p className="mt-2 text-sm text-body">
-          Halaman Pelanggan &amp; CRM hanya dapat diakses oleh akun dengan peran Super Admin.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-.03em] text-ink sm:text-[32px]">
-            Pelanggan &amp; CRM
+            Pelanggan &amp; Promo
           </h1>
-          <p className="mt-1 text-[13.5px] text-body">
-            Kelola akun pelanggan storefront, pantau izin promosi, dan susun draf kampanye CRM.
+          <p className="mt-1 text-[14px] text-body">
+            {isSuperAdmin
+              ? "Kelola data pelanggan, pantau riwayat pesanan, dan atur draf promo pelanggan."
+              : "Lihat daftar pelanggan dan riwayat pesanan. Pengaturan promo & status akun khusus Super Admin."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {roleChecked && !isSuperAdmin && (
+            <span className="inline-flex h-10 items-center rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800">
+              Mode Lihat Saja (Admin)
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void loadAll()}
@@ -263,13 +257,15 @@ export function CustomersCrmView() {
           >
             Muat Ulang
           </button>
-          <button
-            type="button"
-            onClick={() => openCampaignModal()}
-            className="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white shadow-blue transition hover:opacity-95"
-          >
-            + Buat Kampanye
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => openCampaignModal()}
+              className="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white shadow-blue transition hover:opacity-95"
+            >
+              + Buat Promo
+            </button>
+          )}
         </div>
       </div>
 
@@ -303,19 +299,21 @@ export function CustomersCrmView() {
                 : "text-body hover:bg-app hover:text-ink"
             }`}
           >
-            Pelanggan ({customers.length})
+            Daftar Pelanggan ({customers.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("campaigns")}
-            className={`rounded-xl px-4 py-2 text-sm font-bold transition ${
-              activeTab === "campaigns"
-                ? "bg-brand text-white shadow-blue"
-                : "text-body hover:bg-app hover:text-ink"
-            }`}
-          >
-            Kampanye CRM ({campaigns.length})
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("campaigns")}
+              className={`rounded-xl px-4 py-2 text-sm font-bold transition ${
+                activeTab === "campaigns"
+                  ? "bg-brand text-white shadow-blue"
+                  : "text-body hover:bg-app hover:text-ink"
+              }`}
+            >
+              Kampanye Promo ({campaigns.length})
+            </button>
+          )}
         </div>
 
         {activeTab === "customers" && (
@@ -432,22 +430,24 @@ export function CustomersCrmView() {
                           >
                             Detail
                           </button>
-                          <button
-                            type="button"
-                            disabled={togglingId === c.id}
-                            onClick={() => void handleToggleStatus(c)}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
-                              c.aktif
-                                ? "bg-red-50 text-red-700 hover:bg-red-100"
-                                : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            }`}
-                          >
-                            {togglingId === c.id
-                              ? "..."
-                              : c.aktif
-                              ? "Nonaktifkan"
-                              : "Aktifkan"}
-                          </button>
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              disabled={togglingId === c.id}
+                              onClick={() => void handleToggleStatus(c)}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+                                c.aktif
+                                  ? "bg-red-50 text-red-700 hover:bg-red-100"
+                                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              }`}
+                            >
+                              {togglingId === c.id
+                                ? "..."
+                                : c.aktif
+                                ? "Nonaktifkan"
+                                : "Aktifkan"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

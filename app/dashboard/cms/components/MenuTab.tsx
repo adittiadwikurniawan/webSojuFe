@@ -11,6 +11,7 @@ import { InlineState } from "@/components/status/InlineState";
 type MenuTabProps = {
   products: Product[];
   starredIds: number[];
+  canDelete?: boolean;
   onToggleStar: (id: number) => void;
   onEdit: (product: Product) => void;
   onDelete: (id: number) => void;
@@ -18,7 +19,7 @@ type MenuTabProps = {
 
 const TH = "px-5 py-3.5 text-left text-[11px] font-extrabold uppercase tracking-[.08em] text-faint whitespace-nowrap";
 
-export function MenuTab({ products, starredIds, onToggleStar, onEdit, onDelete }: MenuTabProps) {
+export function MenuTab({ products, starredIds, canDelete = true, onToggleStar, onEdit, onDelete }: MenuTabProps) {
   return (
     <Panel className="overflow-hidden">
       <div className="flex flex-col gap-1 border-b border-line-soft px-4 py-4 sm:px-6 sm:py-5">
@@ -56,6 +57,7 @@ export function MenuTab({ products, starredIds, onToggleStar, onEdit, onDelete }
                     key={product.id}
                     product={product}
                     starred={starredIds.includes(product.id)}
+                    canDelete={canDelete}
                     onToggleStar={() => onToggleStar(product.id)}
                     onEdit={() => onEdit(product)}
                     onDelete={() => onDelete(product.id)}
@@ -121,14 +123,16 @@ export function MenuTab({ products, starredIds, onToggleStar, onEdit, onDelete }
                       >
                         <Icon name="pencil" size={15} stroke={2} />
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Hapus menu"
-                        onClick={() => onDelete(product.id)}
-                        className="flex size-9 items-center justify-center rounded-[10px] bg-bad-tint text-bad transition hover:bg-bad/20"
-                      >
-                        <Icon name="trash" size={15} stroke={2} />
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          aria-label="Hapus menu"
+                          onClick={() => onDelete(product.id)}
+                          className="flex size-9 items-center justify-center rounded-[10px] bg-bad-tint text-bad transition hover:bg-bad/20"
+                        >
+                          <Icon name="trash" size={15} stroke={2} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>

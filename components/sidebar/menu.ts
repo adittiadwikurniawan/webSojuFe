@@ -4,13 +4,13 @@ export type SidebarMenuItem = { label: string; href: string; icon: SidebarIconNa
 
 /** Daftar menu sidebar — ubah/tambah menu cukup di sini. */
 export const SIDEBAR_MENU: SidebarMenuItem[] = [
-  { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-  { label: "Data", href: "/dashboard/data", icon: "data" },
+  { label: "Ringkasan", href: "/dashboard", icon: "dashboard" },
+  { label: "Catatan Keuangan", href: "/dashboard/data", icon: "data" },
   { label: "Asisten AI", href: "/dashboard/ai", icon: "bot" },
-  { label: "Riwayat & Audit", href: "/dashboard/audit", icon: "history" },
-  { label: "Pengelola Pesanan", href: "/dashboard/orders", icon: "orders" },
-  { label: "Pelanggan & CRM", href: "/dashboard/customers", icon: "crm", superAdminOnly: true },
+  { label: "Pesanan Masuk", href: "/dashboard/orders", icon: "orders" },
+  { label: "Menu & Toko", href: "/dashboard/cms", icon: "cms" },
+  { label: "Pelanggan & Promo", href: "/dashboard/customers", icon: "crm" },
+  { label: "Riwayat Aktivitas", href: "/dashboard/audit", icon: "history", superAdminOnly: true },
   { label: "Kelola Pengguna", href: "/dashboard/users", icon: "users", superAdminOnly: true },
-  { label: "CMS System", href: "/dashboard/cms", icon: "cms", superAdminOnly: true },
   { label: "Profil & Pengaturan", href: "/dashboard/profile", icon: "settings" },
 ];

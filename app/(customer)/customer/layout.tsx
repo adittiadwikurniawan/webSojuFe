@@ -202,7 +202,7 @@ function CustomerAccountButton() {
   return (
     <button
       type="button"
-      onClick={() => router.push(signedIn ? "/dashboard-customer/profil" : "/customer/akun?next=%2Fdashboard-customer%2Fprofil")}
+      onClick={() => router.push(signedIn ? "/dashboard-customer/profil" : "/login?next=%2Fdashboard-customer%2Fprofil")}
       aria-label={signedIn ? "Buka profil customer" : "Masuk atau daftar customer"}
       className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-white hover:bg-white/10"
     >

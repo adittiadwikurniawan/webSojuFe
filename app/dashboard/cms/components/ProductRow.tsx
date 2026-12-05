@@ -7,12 +7,13 @@ import type { Product } from "./types";
 type ProductRowProps = {
   product: Product;
   starred: boolean;
+  canDelete?: boolean;
   onToggleStar: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-export function ProductRow({ product, starred, onToggleStar, onEdit, onDelete }: ProductRowProps) {
+export function ProductRow({ product, starred, canDelete = true, onToggleStar, onEdit, onDelete }: ProductRowProps) {
   const varian = parseVarian(product.varian);
   const tile = "flex size-8 items-center justify-center rounded-[10px] transition";
   return (
@@ -64,9 +65,11 @@ export function ProductRow({ product, starred, onToggleStar, onEdit, onDelete }:
           <button type="button" aria-label="Edit menu" onClick={onEdit} className={tile + " bg-[#e8f0ff] text-brand hover:bg-brand/20"}>
             <Icon name="pencil" size={15} stroke={2} />
           </button>
-          <button type="button" aria-label="Hapus menu" onClick={onDelete} className={tile + " bg-bad-tint text-bad hover:bg-bad/20"}>
-            <Icon name="trash" size={15} stroke={2} />
-          </button>
+          {canDelete && (
+            <button type="button" aria-label="Hapus menu" onClick={onDelete} className={tile + " bg-bad-tint text-bad hover:bg-bad/20"}>
+              <Icon name="trash" size={15} stroke={2} />
+            </button>
+          )}
         </div>
       </td>
     </tr>

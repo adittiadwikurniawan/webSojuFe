@@ -7,7 +7,7 @@ import { MAX_HARGA } from "./constants";
 import type { ProductEditor } from "./useProductEditor";
 import { StateBanner } from "@/components/feedback/StateBanner";
 
-export function ProductModal({ editor: p }: { editor: ProductEditor }) {
+export function ProductModal({ editor: p, canEditPrice = true }: { editor: ProductEditor; canEditPrice?: boolean }) {
   // Error per kolom muncul setelah upaya simpan gagal (productError terisi) dan kolomnya memang belum valid.
   const failed = !!p.productError;
   const errNama = failed && !p.productForm.namaBarang.trim() ? "Nama menu wajib diisi." : undefined;
@@ -53,7 +53,10 @@ export function ProductModal({ editor: p }: { editor: ProductEditor }) {
           prefix="Rp"
           placeholder="Contoh: 25000"
           value={p.productForm.hargaDefault}
+          disabled={!canEditPrice}
+          helper={!canEditPrice ? "Hanya Super Admin yang dapat mengubah harga menu." : undefined}
           onChange={(v) => {
+            if (!canEditPrice) return;
             p.setProductError("");
             p.setProductForm((f) => ({ ...f, hargaDefault: v }));
           }}

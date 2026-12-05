@@ -12,7 +12,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [role, setRole] = useState<string | null>(null);
-  const restricted = pathname.startsWith("/dashboard/cms") || pathname.startsWith("/dashboard/users");
+  const restricted = pathname.startsWith("/dashboard/audit") || pathname.startsWith("/dashboard/users");
 
   useEffect(() => {
     let active = true;

@@ -8,8 +8,8 @@ type LoginFieldProps = {
   onChange: (v: string) => void;
   placeholder: string;
   autoComplete: string;
-  invalid: boolean;
-  inputMode?: "email";
+  invalid?: boolean;
+  inputMode?: "email" | "tel";
   minLength?: number;
   disabled?: boolean;
   trailing?: ReactNode;
@@ -23,7 +23,7 @@ export function LoginField({
   onChange,
   placeholder,
   autoComplete,
-  invalid,
+  invalid = false,
   inputMode,
   minLength,
   disabled,

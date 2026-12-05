@@ -15,11 +15,20 @@ import { Pagination } from "./Pagination";
 
 type MasterTransaksiFeedProps = {
   refreshKey: number;
+  arah?: "PEMASUKAN" | "PENGELUARAN";
+  tanggalMulai?: string;
+  tanggalSelesai?: string;
   onOpenJenis: (jenisId: number) => void;
 };
 
-// MASTER TRANSAKSI — feed gabungan semua entri, kolom default saja
-export function MasterTransaksiFeed({ refreshKey, onOpenJenis }: MasterTransaksiFeedProps) {
+// MASTER TRANSAKSI — feed gabungan semua entri, mendukung filter arah & rentang tanggal
+export function MasterTransaksiFeed({
+  refreshKey,
+  arah,
+  tanggalMulai,
+  tanggalSelesai,
+  onOpenJenis,
+}: MasterTransaksiFeedProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -34,16 +43,27 @@ export function MasterTransaksiFeed({ refreshKey, onOpenJenis }: MasterTransaksi
   }, [searchTerm]);
 
   useEffect(() => {
+    setPage(1);
+  }, [arah, tanggalMulai, tanggalSelesai]);
+
+  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-    api.transactions.getAll({ page, limit: pageSize, search: debouncedSearch || undefined }).then((res) => {
+    api.transactions.getAll({
+      page,
+      limit: pageSize,
+      arah,
+      tanggal_mulai: tanggalMulai,
+      tanggal_selesai: tanggalSelesai,
+      search: debouncedSearch || undefined,
+    }).then((res) => {
       if (res.success) {
         const list = Array.isArray(res.data?.data) ? res.data.data : (Array.isArray(res.data) ? res.data : []);
         setEntries(list);
         setTotal(res.data?.pagination?.total ?? list.length);
       }
     }).catch(console.error).finally(() => setLoading(false));
-  }, [refreshKey, page, pageSize, debouncedSearch]);
+  }, [refreshKey, page, pageSize, arah, tanggalMulai, tanggalSelesai, debouncedSearch]);
 
   const hasSearch = searchTerm.trim().length > 0;
   const isEmpty = !Array.isArray(entries) || entries.length === 0;
