@@ -55,6 +55,10 @@ function CustomerOrdersContent() {
   const [activePayingOrderId, setActivePayingOrderId] = useState<number | null>(null);
   const [highlightedKode, setHighlightedKode] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [complaintOrder, setComplaintOrder] = useState<any | null>(null);
+  const [complaintJudul, setComplaintJudul] = useState("");
+  const [complaintDeskripsi, setComplaintDeskripsi] = useState("");
+  const [sendingComplaint, setSendingComplaint] = useState(false);
 
   const autoLaunchHandledRef = useRef<string | null>(null);
   const pollBusyRef = useRef(false);
@@ -83,6 +87,30 @@ function CustomerOrdersContent() {
       }, 2000);
     } catch {
       // Fallback jika clipboard diblokir browser
+    }
+  };
+
+  const handleSubmitComplaint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!complaintOrder || !complaintJudul.trim() || !complaintDeskripsi.trim()) return;
+    setSendingComplaint(true);
+    setError("");
+    try {
+      await customerApi.complaints.create({
+        pesananId: complaintOrder.id,
+        judul: complaintJudul.trim(),
+        deskripsi: complaintDeskripsi.trim(),
+      });
+      setNotice(
+        `Keluhan untuk pesanan ${complaintOrder.kode} berhasil dikirim. Tim SOJU FnB akan segera menindaklanjuti.`
+      );
+      setComplaintOrder(null);
+      setComplaintJudul("");
+      setComplaintDeskripsi("");
+    } catch (cause: any) {
+      setError(cause?.message || "Gagal mengirim keluhan.");
+    } finally {
+      setSendingComplaint(false);
     }
   };
 
@@ -558,6 +586,17 @@ function CustomerOrdersContent() {
                       {showReceipt ? "Tutup Struk Digital" : "Lihat Struk Digital"}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setComplaintOrder(order);
+                      setComplaintJudul("");
+                      setComplaintDeskripsi("");
+                    }}
+                    className="inline-flex min-h-[42px] items-center rounded-full border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Ajukan Keluhan
+                  </button>
                 </div>
               )}
 
@@ -620,6 +659,57 @@ function CustomerOrdersContent() {
             </article>
           );
         })
+      )}
+
+      {/* Modal Ajukan Keluhan Pelanggan */}
+      {complaintOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+          <div className="w-full max-w-[460px] rounded-3xl border border-[#E2E7FF] bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-[#131B2E]">Ajukan Keluhan / Bantuan</h2>
+                <p className="font-mono text-xs text-slate-500">Pesanan {complaintOrder.kode}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComplaintOrder(null)}
+                className="inline-flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSubmitComplaint} className="space-y-3.5">
+              <label className="block text-[13px] font-semibold text-[#131B2E]">
+                Judul Keluhan
+                <input
+                  required
+                  value={complaintJudul}
+                  onChange={(e) => setComplaintJudul(e.target.value)}
+                  placeholder="Mis. Pesanan belum sampai / kemasan rusak"
+                  className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-[14px]"
+                />
+              </label>
+              <label className="block text-[13px] font-semibold text-[#131B2E]">
+                Ceritakan Kendala Anda
+                <textarea
+                  required
+                  rows={3}
+                  value={complaintDeskripsi}
+                  onChange={(e) => setComplaintDeskripsi(e.target.value)}
+                  placeholder="Jelaskan kendala singkat agar tim SOJU FnB segera membantu..."
+                  className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-[14px]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={sendingComplaint}
+                className="h-12 w-full rounded-full bg-[#1E3A8A] text-[14.5px] font-bold text-white hover:bg-[#1565F5] disabled:opacity-50"
+              >
+                {sendingComplaint ? "Mengirim…" : "Kirim Keluhan ke Tim SOJU"}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

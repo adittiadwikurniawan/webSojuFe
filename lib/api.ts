@@ -976,13 +976,29 @@ export function getImageUrl(path?: string | null): string {
 export type CrmCampaignSegment =
   | 'SEMUA_BERIZIN'
   | 'BELUM_PERNAH_MEMESAN'
-  | 'TIDAK_MEMESAN_LAGI';
+  | 'TIDAK_MEMESAN_LAGI'
+  | 'PELANGGAN_SETIA'
+  | 'LANGGANAN_RUTIN'
+  | 'BY_TAG';
+
+export type CrmCampaignChannel = 'EMAIL' | 'PUSH' | 'EMAIL_DAN_PUSH';
+export type CrmCampaignStatus = 'DRAF' | 'MENGIRIM' | 'TERKIRIM' | 'SEBAGIAN_GAGAL' | 'GAGAL';
+export type CustomerSegmentCode = 'SETIA' | 'RUTIN' | 'BARU' | 'LAMA_TIDAK_ORDER' | 'PROSPEK';
+export type ComplaintStatus = 'BARU' | 'DIPROSES' | 'SELESAI';
 
 export interface AdminCustomerSummary {
   total: number;
   aktif: number;
   nonaktif: number;
   promosiDiizinkan: number;
+  setia?: number;
+  rutin?: number;
+  lamaTidakOrder?: number;
+  baru?: number;
+  prospek?: number;
+  repeatRatePct?: number;
+  omzetPelanggan?: number;
+  komplainTerbuka?: number;
 }
 
 export interface AdminCustomerItem {
@@ -990,11 +1006,25 @@ export interface AdminCustomerItem {
   nama: string;
   email: string;
   noTelepon: string;
+  alamat?: string;
   aktif: boolean;
   promosiDiizinkan: boolean;
+  catatanCrm?: string;
+  tags?: string[];
+  tanggalLahir?: string | null;
   dibuatPada: string;
   terakhirMasukPada: string | null;
-  _count?: { pesanan: number };
+  totalBelanja?: number;
+  totalBelanja12Bulan?: number;
+  rataRataOrder?: number;
+  totalPesananSelesai?: number;
+  hariSejakOrderTerakhir?: number | null;
+  menuFavorit?: string[];
+  levelMember?: 'Bronze' | 'Silver' | 'Gold';
+  poinEstimasi?: number;
+  segmen?: CustomerSegmentCode;
+  segmenLabel?: string;
+  _count?: { pesanan: number; komplain?: number };
   pesanan?: Array<{
     kode: string;
     status: string;
@@ -1009,20 +1039,65 @@ export interface CrmCampaignItem {
   subjek: string;
   isi: string;
   segmen: CrmCampaignSegment;
+  channel?: CrmCampaignChannel;
+  filterTag?: string | null;
   hariTidakMemesan: number | null;
+  status?: CrmCampaignStatus;
+  dikirimPada?: string | null;
+  totalTarget?: number;
+  totalTerkirim?: number;
+  totalGagal?: number;
   dibuatPada?: string;
   diubahPada?: string;
   pengguna?: { id: number; nama: string } | null;
+}
+
+export interface CrmCampaignLogItem {
+  id: number;
+  channel: CrmCampaignChannel;
+  status: string;
+  messageId: string | null;
+  errorPesan: string | null;
+  dikirimPada: string;
+  pelanggan: { id: number; nama: string; email: string };
+}
+
+export interface CustomerComplaintItem {
+  id: number;
+  kode: string;
+  pelangganId: number;
+  pesananId: number | null;
+  judul: string;
+  deskripsi: string;
+  status: ComplaintStatus;
+  tanggapanAdmin: string | null;
+  dibuatPada: string;
+  diubahPada: string;
+  diselesaikanPada: string | null;
+  pelanggan?: { id: number; nama: string; email: string; noTelepon: string };
+  pesanan?: { id: number; kode: string; total?: number | string; status?: string } | null;
+  penangan?: { id: number; nama: string } | null;
 }
 
 export const customersAdminApi = {
   getSummary: () =>
     apiRequest<{ success: boolean; data: AdminCustomerSummary }>('/customers/summary'),
 
-  getAll: (params?: { q?: string; status?: 'semua' | 'aktif' | 'nonaktif'; page?: number; limit?: number }) => {
+  getAll: (params?: {
+    q?: string;
+    status?: 'semua' | 'aktif' | 'nonaktif';
+    segmen?: string;
+    tag?: string;
+    sort?: 'terbaru' | 'belanja_desc' | 'order_desc';
+    page?: number;
+    limit?: number;
+  }) => {
     const query = new URLSearchParams();
     if (params?.q?.trim()) query.set('q', params.q.trim());
     if (params?.status) query.set('status', params.status);
+    if (params?.segmen && params.segmen !== 'SEMUA') query.set('segmen', params.segmen);
+    if (params?.tag?.trim()) query.set('tag', params.tag.trim());
+    if (params?.sort) query.set('sort', params.sort);
     if (params?.page) query.set('page', String(params.page));
     if (params?.limit) query.set('limit', String(params.limit));
     const qs = query.toString();
@@ -1038,6 +1113,18 @@ export const customersAdminApi = {
   getById: (id: number) =>
     apiRequest<{ success: boolean; data: any }>(`/customers/${id}`),
 
+  updateCrm: (
+    id: number,
+    payload: { catatanCrm?: string; tags?: string[]; tanggalLahir?: string | null }
+  ) =>
+    apiRequest<{ success: boolean; data: AdminCustomerItem; message?: string }>(
+      `/customers/${id}/crm`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
   updateStatus: (id: number, aktif: boolean) =>
     apiRequest<{ success: boolean; data: AdminCustomerItem; message?: string }>(
       `/customers/${id}/status`,
@@ -1046,20 +1133,57 @@ export const customersAdminApi = {
         body: JSON.stringify({ aktif }),
       }
     ),
+
+  exportExcel: async (params?: {
+    q?: string;
+    status?: 'semua' | 'aktif' | 'nonaktif';
+    segmen?: string;
+    tag?: string;
+    sort?: string;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.q?.trim()) query.set('q', params.q.trim());
+    if (params?.status && params.status !== 'semua') query.set('status', params.status);
+    if (params?.segmen && params.segmen !== 'SEMUA') query.set('segmen', params.segmen);
+    if (params?.tag?.trim()) query.set('tag', params.tag.trim());
+    if (params?.sort) query.set('sort', params.sort);
+    const qs = query.toString();
+    const url = `${API_BASE_URL}/customers/export${qs ? `?${qs}` : ''}`;
+    let response = await fetch(url, { credentials: 'include' });
+    if (response.status === 401 && (await tryRefreshAdminSession())) {
+      response = await fetch(url, { credentials: 'include' });
+    }
+    if (!response.ok) throw new Error('Gagal mengunduh data pelanggan Excel');
+    const blob = await response.blob();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `pelanggan_soju_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  },
 };
 
 export const customerCampaignsApi = {
   getAll: () =>
     apiRequest<{ success: boolean; data: CrmCampaignItem[] }>('/customer-campaigns'),
 
-  preview: (segmen: CrmCampaignSegment, hariTidakMemesan?: number) => {
+  preview: (segmen: CrmCampaignSegment, hariTidakMemesan?: number, filterTag?: string) => {
     const query = new URLSearchParams({ segmen });
     if (segmen === 'TIDAK_MEMESAN_LAGI' && hariTidakMemesan) {
       query.set('hariTidakMemesan', String(hariTidakMemesan));
     }
+    if (segmen === 'BY_TAG' && filterTag?.trim()) {
+      query.set('filterTag', filterTag.trim());
+    }
     return apiRequest<{
       success: boolean;
-      data: { total: number; customers: Array<{ id: number; nama: string; email: string }>; previewDibatasi: boolean };
+      data: {
+        total: number;
+        customers: Array<{ id: number; nama: string; email: string }>;
+        previewDibatasi: boolean;
+      };
     }>(`/customer-campaigns/preview?${query.toString()}`);
   },
 
@@ -1068,6 +1192,8 @@ export const customerCampaignsApi = {
     subjek: string;
     isi: string;
     segmen: CrmCampaignSegment;
+    channel?: CrmCampaignChannel;
+    filterTag?: string | null;
     hariTidakMemesan?: number | null;
   }) =>
     apiRequest<{ success: boolean; data: CrmCampaignItem; message?: string }>(
@@ -1085,6 +1211,8 @@ export const customerCampaignsApi = {
       subjek: string;
       isi: string;
       segmen: CrmCampaignSegment;
+      channel?: CrmCampaignChannel;
+      filterTag?: string | null;
       hariTidakMemesan?: number | null;
     }
   ) =>
@@ -1096,11 +1224,72 @@ export const customerCampaignsApi = {
       }
     ),
 
+  testSend: (id: number, email?: string) =>
+    apiRequest<{
+      success: boolean;
+      data: { to: string; mode: string; renderedSubject: string };
+      message?: string;
+    }>(`/customer-campaigns/${id}/test-send`, {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    }),
+
+  send: (id: number) =>
+    apiRequest<{ success: boolean; data: CrmCampaignItem; message?: string }>(
+      `/customer-campaigns/${id}/send`,
+      { method: 'POST' }
+    ),
+
+  getLogs: (id: number) =>
+    apiRequest<{
+      success: boolean;
+      data: { campaign: CrmCampaignItem; logs: CrmCampaignLogItem[] };
+    }>(`/customer-campaigns/${id}/logs`),
+
   delete: (id: number) =>
     apiRequest<{ success: boolean; data: { id: number }; message?: string }>(
       `/customer-campaigns/${id}`,
       {
         method: 'DELETE',
+      }
+    ),
+};
+
+export const complaintsApi = {
+  getAll: (params?: { status?: string; q?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== 'SEMUA') query.set('status', params.status);
+    if (params?.q?.trim()) query.set('q', params.q.trim());
+    const qs = query.toString();
+    return apiRequest<{
+      success: boolean;
+      data: {
+        complaints: CustomerComplaintItem[];
+        counts: { baru: number; diproses: number; selesai: number; total: number };
+      };
+    }>(qs ? `/complaints?${qs}` : '/complaints');
+  },
+
+  create: (payload: {
+    pelangganId: number;
+    pesananId?: number | null;
+    judul: string;
+    deskripsi: string;
+  }) =>
+    apiRequest<{ success: boolean; data: CustomerComplaintItem; message?: string }>(
+      '/complaints',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  update: (id: number, payload: { status?: ComplaintStatus; tanggapanAdmin?: string }) =>
+    apiRequest<{ success: boolean; data: CustomerComplaintItem; message?: string }>(
+      `/complaints/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
       }
     ),
 };
@@ -1396,6 +1585,7 @@ export const api = {
   customerOrders: customerOrdersApi,
   customersAdmin: customersAdminApi,
   customerCampaigns: customerCampaignsApi,
+  complaints: complaintsApi,
   notifications: notificationsApi,
   freeTables: freeTablesApi,
   cms: cmsApi,

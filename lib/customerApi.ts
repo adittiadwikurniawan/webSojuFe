@@ -297,6 +297,14 @@ export const customerApi = {
         method: "POST",
       }
     ),
+  complaints: {
+    getAll: () => request<{ success: boolean; data: any[] }>("/komplain"),
+    create: (payload: { pesananId?: number | null; judul: string; deskripsi: string }) =>
+      request<{ success: boolean; data: any; message?: string }>("/komplain", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  },
   notifications: {
     streamUrl: `${CUSTOMER_API}/notifications/stream`,
     getAll: (params?: { limit?: number; unreadOnly?: boolean }) => {
