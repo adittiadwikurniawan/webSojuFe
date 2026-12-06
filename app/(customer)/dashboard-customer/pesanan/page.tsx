@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { customerApi } from "@/lib/customerApi";
 import { useCart } from "@/components/customer/CartContext";
 import {
@@ -43,6 +43,7 @@ function isOrderUnpaidMidtrans(order: any): boolean {
 
 function CustomerOrdersContent() {
   const cart = useCart();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [orders, setOrders] = useState<any[]>([]);
   const [paymentConfig, setPaymentConfig] = useState<MidtransPaymentConfig | null>(null);
@@ -201,50 +202,25 @@ function CustomerOrdersContent() {
       if (cancelled) return;
       if (cfg) setPaymentConfig(cfg);
 
-      // 1. Baru selesai checkout (?paying=<id>) -> langsung buka popup Snap.js di atas halaman user + mulai auto-polling
+      // 1. Baru selesai checkout (?paying=<id>) -> arahkan ke halaman khusus Menunggu Verifikasi Pembayaran
       if (payingParam && autoLaunchHandledRef.current !== `paying:${payingParam}`) {
         autoLaunchHandledRef.current = `paying:${payingParam}`;
-        const targetId = Number(payingParam);
-        const matched = list.find((o: any) => Number(o.id) === targetId);
-        if (matched && isOrderUnpaidMidtrans(matched)) {
-          await launchPaymentPopup(matched, cfg);
-        }
-        if (typeof window !== "undefined") {
-          window.history.replaceState({}, "", "/dashboard-customer/pesanan");
-        }
+        router.replace(`/customer/pembayaran/${encodeURIComponent(payingParam)}`);
         return;
       }
 
-      // 2. Kembali dari redirect Midtrans (?order_id=<kode>) -> langsung sync & buka Struk Digital
+      // 2. Kembali dari redirect Midtrans (?order_id=<kode>) -> arahkan ke halaman verifikasi pembayaran
       if (orderIdParam && autoLaunchHandledRef.current !== `return:${orderIdParam}`) {
         autoLaunchHandledRef.current = `return:${orderIdParam}`;
-        setHighlightedKode(orderIdParam);
-
-        const matched = list.find(
-          (o: any) => o.midtransOrderId === orderIdParam || o.kode === orderIdParam
-        );
-        if (matched) {
-          const payKey = String(matched.paymentStatus || "").toUpperCase();
-          if (payKey === "PAID" || payKey === "SETTLEMENT") {
-            setNotice(
-              "Pembayaran Berhasil! Pesanan Anda telah lunas dan sedang menunggu konfirmasi dapur SOJU."
-            );
-            setReceiptOrderId(matched.id);
-          } else {
-            setActivePayingOrderId(matched.id);
-            await handleSyncPayment(matched.id, { autoOpenReceipt: true });
-          }
-        }
-        if (typeof window !== "undefined") {
-          window.history.replaceState({}, "", "/dashboard-customer/pesanan");
-        }
+        router.replace(`/customer/pembayaran/${encodeURIComponent(orderIdParam)}`);
+        return;
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [searchParams, loadOrders, launchPaymentPopup, handleSyncPayment]);
+  }, [searchParams, loadOrders, router]);
 
   // Tentukan pesanan Midtrans PENDING yang aktif dipantau secara otomatis
   const activePayingOrder = useMemo(() => {
@@ -353,13 +329,12 @@ function CustomerOrdersContent() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void launchPaymentPopup(activePayingOrder)}
+            <Link
+              href={`/customer/pembayaran/${activePayingOrder.id}`}
               className="inline-flex min-h-[44px] items-center rounded-full bg-[#1E3A8A] px-5 text-[14px] font-bold text-white transition hover:opacity-95"
             >
-              Buka Pembayaran Midtrans
-            </button>
+              Buka Halaman Verifikasi Pembayaran
+            </Link>
             {isSandboxMode && (
               <a
                 href={simulatorUrl}
@@ -368,16 +343,6 @@ function CustomerOrdersContent() {
                 className="inline-flex min-h-[44px] items-center rounded-full border border-[#1E3A8A] bg-white px-4 text-[13.5px] font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
               >
                 Buka Simulator Sandbox ↗
-              </a>
-            )}
-            {activePayingOrder.snapRedirectUrl && (
-              <a
-                href={activePayingOrder.snapRedirectUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center rounded-full border border-[#CBD5E1] bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                Buka di Tab Baru ↗
               </a>
             )}
             <button
@@ -566,13 +531,12 @@ function CustomerOrdersContent() {
                 <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t pt-4" style={{ borderColor: "#EEF0F5" }}>
                   {canPay && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => void launchPaymentPopup(order)}
+                      <Link
+                        href={`/customer/pembayaran/${order.id}`}
                         className="inline-flex min-h-[42px] items-center rounded-full bg-[#1E3A8A] px-5 py-2 text-[13.5px] font-bold text-white transition hover:opacity-90"
                       >
-                        Bayar via Midtrans
-                      </button>
+                        Lanjutkan &amp; Verifikasi Pembayaran
+                      </Link>
                       <button
                         type="button"
                         disabled={syncingId === order.id}
@@ -581,7 +545,7 @@ function CustomerOrdersContent() {
                         }
                         className="inline-flex min-h-[42px] items-center rounded-full border border-[#CBD5E1] bg-white px-4 py-2 text-[13.5px] font-bold text-[#1E3A8A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
                       >
-                        {syncingId === order.id ? "Mengecek..." : "Cek Status Pembayaran"}
+                        {syncingId === order.id ? "Mengecek..." : "Cek Status"}
                       </button>
                     </>
                   )}

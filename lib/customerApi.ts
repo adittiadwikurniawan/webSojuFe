@@ -277,7 +277,8 @@ export const customerApi = {
       }),
     }),
   getOrders: () => request<{ success: boolean; data: any[] }>("/pesanan"),
-  getOrder: (id: number) => request<{ success: boolean; data: any }>(`/pesanan/${id}`),
+  getOrder: (idOrCode: number | string) =>
+    request<{ success: boolean; data: any }>(`/pesanan/${encodeURIComponent(String(idOrCode))}`),
   getPaymentConfig: () =>
     request<{
       success: boolean;
@@ -289,9 +290,9 @@ export const customerApi = {
         simulatorUrl: string | null;
       };
     }>("/payment-config"),
-  syncOrderPayment: (id: number, options?: { silent?: boolean }) =>
+  syncOrderPayment: (idOrCode: number | string, options?: { silent?: boolean }) =>
     request<{ success: boolean; data: any; message?: string }>(
-      `/pesanan/${id}/sync-payment${options?.silent ? "?silent=true" : ""}`,
+      `/pesanan/${encodeURIComponent(String(idOrCode))}/sync-payment${options?.silent ? "?silent=true" : ""}`,
       {
         method: "POST",
       }

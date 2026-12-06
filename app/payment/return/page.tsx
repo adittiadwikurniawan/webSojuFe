@@ -24,7 +24,7 @@ export default function MobilePaymentReturnBridgePage() {
 
   const deepLinkHref = `soju://payment-finish${orderId ? `?order_id=${encodeURIComponent(orderId)}${status ? `&transaction_status=${encodeURIComponent(status)}` : ""}` : ""}`;
   const webOrdersHref = orderId
-    ? `/dashboard-customer/pesanan?order_id=${encodeURIComponent(orderId)}`
+    ? `/customer/pembayaran/${encodeURIComponent(orderId)}`
     : "/dashboard-customer/pesanan";
 
   return (
