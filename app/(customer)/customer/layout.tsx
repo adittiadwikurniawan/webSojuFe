@@ -9,6 +9,7 @@ import { useContactInfo } from "@/lib/whatsapp";
 import { CartProvider, useCart } from "@/components/customer/CartContext";
 import { CartDrawer } from "./_components/CartDrawer";
 import { customerApi } from "@/lib/customerApi";
+import { NotificationBellMenu } from "@/components/notifications/NotificationBellMenu";
 
 const MenuIcon = (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -26,10 +27,10 @@ const CloseIcon = (
 );
 
 const NAV = [
-  { href: "/customer", label: "Home" },
+  { href: "/customer", label: "Beranda" },
   { href: "/customer/menu", label: "Menu" },
-  { href: "/customer/tentang", label: "About" },
-  { href: "/customer/kontak", label: "Contact" },
+  { href: "/customer/tentang", label: "Tentang" },
+  { href: "/customer/kontak", label: "Kontak" },
 ];
 
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
@@ -94,6 +95,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
             </nav>
 
             <div className="flex items-center gap-2">
+              <CustomerNotificationButton />
               <CartHeaderButton />
               <CustomerAccountButton />
               <button
@@ -158,13 +160,23 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
                 Kontak
               </h4>
               <div className="flex flex-col gap-2 text-[14px]" style={{ color: "#444651" }}>
-                <a href={`https://wa.me/${contact.waNumber}`} target="_blank" rel="noopener noreferrer" className="w-fit underline-offset-4 hover:underline">
-                  {contact.telepon} (WhatsApp)
-                </a>
-                <a href={`mailto:${contact.email}`} className="w-fit underline-offset-4 hover:underline">
-                  {contact.email}
-                </a>
-                <p className="whitespace-pre-line leading-[22px]">{contact.alamat}</p>
+                {contact.telepon ? (
+                  <a href={`https://wa.me/${contact.waNumber}`} target="_blank" rel="noopener noreferrer" className="w-fit underline-offset-4 hover:underline">
+                    {contact.telepon} (WhatsApp)
+                  </a>
+                ) : (
+                  <a href={`https://wa.me/${contact.waNumber}`} target="_blank" rel="noopener noreferrer" className="w-fit underline-offset-4 hover:underline">
+                    Hubungi via WhatsApp
+                  </a>
+                )}
+                {contact.email && (
+                  <a href={`mailto:${contact.email}`} className="w-fit underline-offset-4 hover:underline">
+                    {contact.email}
+                  </a>
+                )}
+                {contact.alamat && (
+                  <p className="whitespace-pre-line leading-[22px]">{contact.alamat}</p>
+                )}
               </div>
             </div>
           </div>
@@ -192,6 +204,19 @@ function CartHeaderButton() {
       {itemCount > 0 && <span className="min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold text-[#00236F]" style={{ backgroundColor: "#82F5C1" }}>{itemCount}</span>}
     </button>
   );
+}
+
+function CustomerNotificationButton() {
+  const pathname = usePathname();
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    setSignedIn(customerApi.isAuthenticated());
+    const onLogout = () => setSignedIn(false);
+    window.addEventListener("soju:customer-logout", onLogout);
+    return () => window.removeEventListener("soju:customer-logout", onLogout);
+  }, [pathname]);
+  if (!signedIn) return null;
+  return <NotificationBellMenu mode="customer" variant="dark" />;
 }
 
 function CustomerAccountButton() {

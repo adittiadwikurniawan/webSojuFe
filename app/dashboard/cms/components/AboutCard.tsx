@@ -8,7 +8,7 @@ export function AboutCard({ content, onEdit }: { content: CmsContent; onEdit: ()
       icon="users"
       iconClass="bg-sky-tint text-navy"
       title="Tentang Kami"
-      subtitle="Profil dan cerita Buku Dapur di halaman /customer/tentang"
+      subtitle="Profil dan cerita SOJU FnB di halaman /customer/tentang"
       editLabel="Edit Tentang Kami"
       onEdit={onEdit}
     >

@@ -1,6 +1,8 @@
-/** 4850000 -> "Rp 4.850.000" */
+/** 4850000 -> "Rp 4.850.000", -120000 -> "-Rp 120.000" */
 export function rupiah(n: number): string {
-  return "Rp " + new Intl.NumberFormat("id-ID").format(Math.round(n));
+  const rounded = Math.round(n);
+  const abs = new Intl.NumberFormat("id-ID").format(Math.abs(rounded));
+  return rounded < 0 ? `-Rp ${abs}` : `Rp ${abs}`;
 }
 
 /** Sapaan menurut jam di Jakarta */

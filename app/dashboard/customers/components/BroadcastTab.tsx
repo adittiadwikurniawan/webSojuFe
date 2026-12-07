@@ -1,28 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Check, MessageCircle, Sparkles } from "@/components/ui/Icons";
 import {
   api,
   type CrmCampaignChannel,
   type CrmCampaignItem,
   type CrmCampaignLogItem,
   type CrmCampaignSegment,
+  type WhatsappQueueItem,
 } from "@/lib/api";
+import { humanizeApiError } from "@/lib/errorHumanizer";
 import { useToast } from "@/components/feedback/ToastProvider";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
+import { FieldErrorCard } from "@/components/ui/FieldErrorCard";
 
 const SEGMENT_LABELS: Record<CrmCampaignSegment, string> = {
   SEMUA_BERIZIN: "Semua Pelanggan Berizin Promo",
-  PELANGGAN_SETIA: "Pelanggan Setia (Gold & Silver)",
-  LANGGANAN_RUTIN: "Langganan Rutin",
-  TIDAK_MEMESAN_LAGI: "Lama Tidak Memesan",
-  BELUM_PERNAH_MEMESAN: "Belum Pernah Memesan",
-  BY_TAG: "Berdasarkan Tag Khusus",
+  PELANGGAN_AKTIF: "Pelanggan Aktif (≤ 30 Hari)",
+  PERLU_FOLLOW_UP: "Perlu Follow-Up (> 30 Hari / Belum Order)",
 };
 
 const CHANNEL_LABELS: Record<CrmCampaignChannel, string> = {
-  EMAIL: "Email Brevo",
+  EMAIL: "Email",
   PUSH: "Push Notifikasi",
-  EMAIL_DAN_PUSH: "Email Brevo + Push",
+  EMAIL_DAN_PUSH: "Email + Push Notifikasi",
+  WHATSAPP: "Antrean WhatsApp 1-Klik",
 };
 
 interface BroadcastTabProps {
@@ -39,52 +42,77 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
   const [isi, setIsi] = useState("");
   const [segmen, setSegmen] = useState<CrmCampaignSegment>("SEMUA_BERIZIN");
   const [channel, setChannel] = useState<CrmCampaignChannel>("EMAIL_DAN_PUSH");
-  const [hariTidakMemesan, setHariTidakMemesan] = useState("45");
-  const [filterTag, setFilterTag] = useState("");
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
   const [logsModal, setLogsModal] = useState<{
     campaign: CrmCampaignItem;
     logs: CrmCampaignLogItem[];
   } | null>(null);
+  const [waQueueModal, setWaQueueModal] = useState<{
+    campaignTitle: string;
+    items: WhatsappQueueItem[];
+    sentIds: number[];
+  } | null>(null);
 
-  const openModal = (existing?: CrmCampaignItem) => {
+  const openModal = (existing?: CrmCampaignItem, preset?: {
+    judul: string;
+    subjek: string;
+    isi: string;
+    segmen: CrmCampaignSegment;
+    channel: CrmCampaignChannel;
+  }) => {
     setEditing(existing ?? null);
-    setJudul(existing?.judul ?? "");
-    setSubjek(existing?.subjek ?? "");
-    setIsi(existing?.isi ?? "");
-    setSegmen(existing?.segmen ?? "SEMUA_BERIZIN");
-    setChannel(existing?.channel ?? "EMAIL_DAN_PUSH");
-    setHariTidakMemesan(String(existing?.hariTidakMemesan ?? 45));
-    setFilterTag(existing?.filterTag ?? "");
+    setJudul(existing?.judul ?? preset?.judul ?? "");
+    setSubjek(existing?.subjek ?? preset?.subjek ?? "");
+    setIsi(existing?.isi ?? preset?.isi ?? "");
+    setSegmen(existing?.segmen ?? preset?.segmen ?? "SEMUA_BERIZIN");
+    setChannel(existing?.channel ?? preset?.channel ?? "EMAIL_DAN_PUSH");
+    setModalError("");
+    setFieldErrors({});
     setPreviewCount(null);
     setModalOpen(true);
   };
 
-  const handlePreview = async () => {
+  // Hitung estimasi target penerima otomatis saat modal terbuka atau segmen berubah
+  useEffect(() => {
+    if (!modalOpen) return;
+    let active = true;
     setPreviewLoading(true);
-    try {
-      const res = await api.customerCampaigns.preview(
-        segmen,
-        segmen === "TIDAK_MEMESAN_LAGI" ? Number(hariTidakMemesan) : undefined,
-        segmen === "BY_TAG" ? filterTag : undefined
-      );
-      setPreviewCount(res.data?.total ?? 0);
-    } catch (err) {
-      toast.error("Gagal menghitung target penerima", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+    void api.customerCampaigns
+      .preview(segmen)
+      .then((res) => {
+        if (active) setPreviewCount(res.data?.total ?? 0);
+      })
+      .catch(() => {
+        if (active) setPreviewCount(null);
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
       });
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [modalOpen, segmen]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!judul.trim() || !subjek.trim() || !isi.trim()) return;
+    const errs: Record<string, string> = {};
+    if (judul.trim().length < 2) errs.judul = "Judul kampanye wajib diisi.";
+    if (subjek.trim().length < 2) errs.subjek = "Subjek/judul pesan wajib diisi.";
+    if (isi.trim().length < 5) errs.isi = "Isi pesan minimal 5 karakter.";
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      setModalError("");
+      return;
+    }
+
     setSaving(true);
+    setModalError("");
+    setFieldErrors({});
     try {
       const payload = {
         judul: judul.trim(),
@@ -92,8 +120,6 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
         isi: isi.trim(),
         segmen,
         channel,
-        hariTidakMemesan: segmen === "TIDAK_MEMESAN_LAGI" ? Number(hariTidakMemesan) : null,
-        filterTag: segmen === "BY_TAG" ? filterTag.trim() : null,
       };
       if (editing) {
         await api.customerCampaigns.update(editing.id, payload);
@@ -105,9 +131,7 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      toast.error("Gagal menyimpan kampanye", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
-      });
+      setModalError(humanizeApiError(err, "Gagal menyimpan kampanye."));
     } finally {
       setSaving(false);
     }
@@ -122,7 +146,7 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
       });
     } catch (err) {
       toast.error("Gagal mengirim email uji coba", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+        description: humanizeApiError(err),
       });
     } finally {
       setBusyId(null);
@@ -132,7 +156,7 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
   const handleBroadcastSend = async (c: CrmCampaignItem) => {
     if (
       !window.confirm(
-        `Kirim broadcast "${c.judul}" sekarang ke seluruh pelanggan aktif yang sesuai segmen? Tindakan ini tidak dapat dibatalkan.`
+        `Kirim broadcast "${c.judul}" sekarang ke seluruh pelanggan yang cocok? Tindakan ini tidak dapat dibatalkan.`
       )
     ) {
       return;
@@ -140,13 +164,31 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
     setBusyId(c.id);
     try {
       const res = await api.customerCampaigns.send(c.id);
-      toast.success("Broadcast selesai dikirim", {
+      toast.success("Broadcast selesai diproses", {
         description: res.message,
       });
       await onRefresh();
     } catch (err) {
       toast.error("Broadcast gagal dijalankan", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+        description: humanizeApiError(err),
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleOpenWaQueue = async (c: CrmCampaignItem) => {
+    setBusyId(c.id);
+    try {
+      const res = await api.customerCampaigns.getWhatsappQueue(c.id);
+      setWaQueueModal({
+        campaignTitle: c.judul,
+        items: res.data?.queue || [],
+        sentIds: [],
+      });
+    } catch (err) {
+      toast.error("Gagal menyiapkan antrean WhatsApp", {
+        description: humanizeApiError(err),
       });
     } finally {
       setBusyId(null);
@@ -159,8 +201,8 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
       const res = await api.customerCampaigns.getLogs(c.id);
       setLogsModal(res.data);
     } catch (err) {
-      toast.error("Gagal memuat log pengiriman", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+      toast.error("Gagal memuat laporan kirim", {
+        description: humanizeApiError(err),
       });
     } finally {
       setBusyId(null);
@@ -176,7 +218,7 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
       await onRefresh();
     } catch (err) {
       toast.error("Gagal menghapus kampanye", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+        description: humanizeApiError(err),
       });
     } finally {
       setBusyId(null);
@@ -188,10 +230,10 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8E2FF] bg-[#F5F8FF] p-4">
         <div>
           <p className="text-[14px] font-bold text-[#1E3A8A]">
-            Broadcast Promo Nyata (Brevo Email &amp; Push Notification)
+            Broadcast Promo (Email, Push Notifikasi &amp; Antrean WhatsApp)
           </p>
           <p className="mt-0.5 text-[13px] text-slate-600">
-            Hanya mengirim ke pelanggan yang mengaktifkan izin promo, otomatis menyertakan tautan 1-klik <strong>Berhenti Berlangganan</strong>.
+            Hanya menjangkau pelanggan yang mengizinkan promo serta menyertakan opsi 1-klik <strong>Berhenti Berlangganan</strong>.
           </p>
         </div>
         <button
@@ -203,11 +245,49 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
         </button>
       </div>
 
+      {/* Template Cepat 1-Klik */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1565F5]">
+          <Sparkles className="h-3.5 w-3.5" />
+          Template Cepat:
+        </span>
+        <button
+          type="button"
+          onClick={() =>
+            openModal(undefined, {
+              judul: "Promo Akhir Pekan SOJU",
+              subjek: "Halo {{nama}}, ada promo spesial akhir pekan dari SOJU!",
+              isi: "Hai {{nama}}! Akhir pekan ini menu favorit {{menu_favorit}} sedang ada penawaran menarik di SOJU FnB. Yuk pesan langsung lewat katalog kami!",
+              segmen: "SEMUA_BERIZIN",
+              channel: "EMAIL_DAN_PUSH",
+            })
+          }
+          className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] hover:bg-blue-100"
+        >
+          Promo Akhir Pekan
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            openModal(undefined, {
+              judul: "Sapa Pelanggan Follow-Up via WA",
+              subjek: "Kangen pesanan {{menu_favorit}} dari SOJU?",
+              isi: "Halo Kak {{nama}}, salam hangat dari SOJU FnB! Sudah beberapa waktu belum pesan {{menu_favorit}} lagi nih. Hari ini kami siap antar gratis ke rumah kakak!",
+              segmen: "PERLU_FOLLOW_UP",
+              channel: "WHATSAPP",
+            })
+          }
+          className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+        >
+          Antrean WA Follow-Up
+        </button>
+      </div>
+
       {campaigns.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <p className="text-[16px] font-bold text-[#111827]">Belum ada kampanye broadcast</p>
           <p className="mt-1 text-[14px] text-slate-500">
-            Buat kampanye promo baru, uji coba ke email Anda, lalu kirim ke segmen pelanggan.
+            Buat kampanye promo baru atau gunakan template cepat di atas.
           </p>
         </div>
       ) : (
@@ -224,7 +304,7 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded-full bg-[#EEF4FF] px-2.5 py-0.5 text-xs font-bold text-[#1E3A8A]">
-                      {CHANNEL_LABELS[ch]}
+                      {CHANNEL_LABELS[ch] || ch}
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -252,10 +332,6 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                   </p>
                   <p className="mt-2.5 text-xs text-slate-500">
                     Target: <strong>{SEGMENT_LABELS[c.segmen] || c.segmen}</strong>
-                    {c.segmen === "TIDAK_MEMESAN_LAGI" && c.hariTidakMemesan
-                      ? ` (> ${c.hariTidakMemesan} hari)`
-                      : ""}
-                    {c.segmen === "BY_TAG" && c.filterTag ? ` (#${c.filterTag})` : ""}
                   </p>
                 </div>
 
@@ -263,21 +339,36 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                   <button
                     type="button"
                     disabled={busyId === c.id}
-                    onClick={() => void handleTestSend(c)}
-                    className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-[12.5px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    onClick={() => void handleOpenWaQueue(c)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-[12.5px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                   >
-                    Kirim Uji Coba
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Antrean WA
                   </button>
+
+                  {ch !== "WHATSAPP" && (
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => void handleTestSend(c)}
+                      className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-[12.5px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Uji Coba Email
+                    </button>
+                  )}
+
                   {isDraft ? (
                     <>
-                      <button
-                        type="button"
-                        disabled={busyId === c.id}
-                        onClick={() => void handleBroadcastSend(c)}
-                        className="min-h-10 rounded-xl bg-[#1E3A8A] px-3.5 text-[12.5px] font-bold text-white hover:bg-[#1565F5] disabled:opacity-50"
-                      >
-                        {busyId === c.id ? "Mengirim…" : "Kirim Broadcast"}
-                      </button>
+                      {ch !== "WHATSAPP" && (
+                        <button
+                          type="button"
+                          disabled={busyId === c.id}
+                          onClick={() => void handleBroadcastSend(c)}
+                          className="min-h-10 rounded-xl bg-[#1565F5] px-3.5 text-[12.5px] font-bold text-white hover:bg-[#0B57D0] disabled:opacity-50"
+                        >
+                          {busyId === c.id ? "Mengirim…" : "Kirim Broadcast"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openModal(c)}
@@ -293,9 +384,10 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                       onClick={() => void handleOpenLogs(c)}
                       className="min-h-10 rounded-xl border border-[#1565F5] bg-[#EEF4FF] px-3.5 text-[12.5px] font-bold text-[#1E3A8A]"
                     >
-                      Lihat Laporan Kirim
+                      Laporan Kirim
                     </button>
                   )}
+
                   <button
                     type="button"
                     disabled={busyId === c.id}
@@ -327,17 +419,30 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                 ×
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-3.5">
-              <label className="block text-[13px] font-semibold text-slate-700">
-                Judul Kampanye (Internal)
+
+            <FormErrorCard
+              title="Broadcast belum dapat disimpan"
+              message={modalError}
+              onDismiss={() => setModalError("")}
+              className="mb-4"
+            />
+
+            <form onSubmit={handleSave} noValidate className="space-y-3.5">
+              <div>
+                <label className="block text-[13px] font-semibold text-slate-700">
+                  Judul Kampanye (Internal)
+                </label>
                 <input
-                  required
                   value={judul}
-                  onChange={(e) => setJudul(e.target.value)}
+                  onChange={(e) => {
+                    setJudul(e.target.value);
+                    setFieldErrors((p) => ({ ...p, judul: "" }));
+                  }}
                   placeholder="Mis. Promo Gajian Dimsum Desember"
                   className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-[14px]"
                 />
-              </label>
+                <FieldErrorCard message={fieldErrors.judul} />
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-[13px] font-semibold text-slate-700">
@@ -347,20 +452,18 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                     onChange={(e) => setChannel(e.target.value as CrmCampaignChannel)}
                     className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-[14px]"
                   >
-                    <option value="EMAIL_DAN_PUSH">Email Brevo + Push</option>
-                    <option value="EMAIL">Email Brevo Saja</option>
+                    <option value="EMAIL_DAN_PUSH">Email + Push Notifikasi</option>
+                    <option value="EMAIL">Email Saja</option>
                     <option value="PUSH">Push Notifikasi Saja</option>
+                    <option value="WHATSAPP">Antrean WhatsApp 1-Klik</option>
                   </select>
                 </label>
 
                 <label className="block text-[13px] font-semibold text-slate-700">
-                  Segmen Pelanggan
+                  Target Pelanggan
                   <select
                     value={segmen}
-                    onChange={(e) => {
-                      setSegmen(e.target.value as CrmCampaignSegment);
-                      setPreviewCount(null);
-                    }}
+                    onChange={(e) => setSegmen(e.target.value as CrmCampaignSegment)}
                     className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-[14px]"
                   >
                     {(Object.keys(SEGMENT_LABELS) as CrmCampaignSegment[]).map((key) => (
@@ -372,43 +475,33 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                 </label>
               </div>
 
-              {segmen === "TIDAK_MEMESAN_LAGI" && (
-                <label className="block text-[13px] font-semibold text-slate-700">
-                  Lama Tidak Memesan (Hari)
-                  <input
-                    type="number"
-                    min={1}
-                    max={3650}
-                    value={hariTidakMemesan}
-                    onChange={(e) => setHariTidakMemesan(e.target.value)}
-                    className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-[14px]"
-                  />
-                </label>
-              )}
+              {/* Estimasi Otomatis */}
+              <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs font-semibold text-[#1E3A8A]">
+                <span>Estimasi target penerima otomatis:</span>
+                <span className="text-sm font-extrabold tabular-nums">
+                  {previewLoading
+                    ? "Menghitung…"
+                    : previewCount !== null
+                      ? `${previewCount} pelanggan`
+                      : "—"}
+                </span>
+              </div>
 
-              {segmen === "BY_TAG" && (
+              <div>
                 <label className="block text-[13px] font-semibold text-slate-700">
-                  Nama Tag Pelanggan
-                  <input
-                    required
-                    value={filterTag}
-                    onChange={(e) => setFilterTag(e.target.value)}
-                    placeholder="Mis. Reseller atau VIP"
-                    className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-[14px]"
-                  />
+                  Subjek / Judul Pesan
                 </label>
-              )}
-
-              <label className="block text-[13px] font-semibold text-slate-700">
-                Subjek Email / Judul Notifikasi
                 <input
-                  required
                   value={subjek}
-                  onChange={(e) => setSubjek(e.target.value)}
+                  onChange={(e) => {
+                    setSubjek(e.target.value);
+                    setFieldErrors((p) => ({ ...p, subjek: "" }));
+                  }}
                   placeholder="Halo {{nama}}, promo spesial {{menu_favorit}} menantimu!"
                   className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-[14px]"
                 />
-              </label>
+                <FieldErrorCard message={fieldErrors.subjek} />
+              </div>
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -431,32 +524,16 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                   </div>
                 </div>
                 <textarea
-                  required
                   rows={4}
                   value={isi}
-                  onChange={(e) => setIsi(e.target.value)}
-                  placeholder="Hai {{nama}}, yuk pesan lagi {{menu_favorit}} pakai kode SOJUHEMAT!"
+                  onChange={(e) => {
+                    setIsi(e.target.value);
+                    setFieldErrors((p) => ({ ...p, isi: "" }));
+                  }}
+                  placeholder="Hai {{nama}}, yuk pesan lagi {{menu_favorit}} di SOJU!"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 text-[14px]"
                 />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5">
-                <button
-                  type="button"
-                  disabled={previewLoading}
-                  onClick={() => void handlePreview()}
-                  className="min-h-10 rounded-lg border border-[#1E3A8A] bg-white px-3.5 text-[13px] font-bold text-[#1E3A8A]"
-                >
-                  {previewLoading ? "Menghitung…" : "Hitung Estimasi Penerima"}
-                </button>
-                {previewCount !== null && (
-                  <span className="text-[13.5px] font-bold text-[#111827]">
-                    {previewCount} pelanggan cocok
-                    {previewCount > 250 && (
-                      <span className="ml-1 text-amber-700">(mendekati batas 300/hari Brevo)</span>
-                    )}
-                  </span>
-                )}
+                <FieldErrorCard message={fieldErrors.isi} />
               </div>
 
               <button
@@ -467,6 +544,82 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
                 {saving ? "Menyimpan…" : "Simpan Draf Broadcast"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Antrean Kirim WhatsApp 1-Klik */}
+      {waQueueModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+          <div className="max-h-[85vh] w-full max-w-[620px] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-[18px] font-bold text-[#111827]">
+                  Antrean WhatsApp: {waQueueModal.campaignTitle}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {waQueueModal.sentIds.length} dari {waQueueModal.items.length} pelanggan sudah dibuka di WhatsApp
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaQueueModal(null)}
+                className="inline-flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+            {waQueueModal.items.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                Belum ada pelanggan pada segmen ini yang memiliki nomor WhatsApp aktif.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {waQueueModal.items.map((item) => {
+                  const done = waQueueModal.sentIds.includes(item.pelangganId);
+                  return (
+                    <div
+                      key={item.pelangganId}
+                      className="flex items-start justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-[#111827]">{item.nama}</p>
+                        <p className="text-xs text-slate-500">{item.noTelepon}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-600">{item.message}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(item.waUrl, "_blank", "noopener,noreferrer");
+                          setWaQueueModal((prev) =>
+                            prev && !prev.sentIds.includes(item.pelangganId)
+                              ? { ...prev, sentIds: [...prev.sentIds, item.pelangganId] }
+                              : prev
+                          );
+                        }}
+                        className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition ${
+                          done
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "bg-emerald-600 text-white hover:bg-emerald-700"
+                        }`}
+                      >
+                        {done ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Terkirim
+                          </>
+                        ) : (
+                          <>
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Kirim WA
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -498,7 +651,10 @@ export function BroadcastTab({ campaigns, onRefresh }: BroadcastTabProps) {
             ) : (
               <div className="divide-y divide-slate-100">
                 {logsModal.logs.map((log) => (
-                  <div key={log.id} className="flex items-start justify-between gap-3 py-2.5 text-[13.5px]">
+                  <div
+                    key={log.id}
+                    className="flex items-start justify-between gap-3 py-2.5 text-[13.5px]"
+                  >
                     <div>
                       <p className="font-semibold text-[#111827]">{log.pelanggan.nama}</p>
                       <p className="text-xs text-slate-500">{log.pelanggan.email}</p>

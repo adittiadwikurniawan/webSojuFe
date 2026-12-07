@@ -29,7 +29,6 @@ export const metadata: Metadata = {
     "F&B",
     "Kuliner Nusantara",
     "Frozen Food",
-    "Buku Dapur",
     "Aplikasi Kasir UMKM",
     "Manajemen Keuangan Resto",
     "AI F&B Assistant",

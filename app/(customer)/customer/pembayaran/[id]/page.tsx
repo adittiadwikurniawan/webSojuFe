@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Check, ChevronDown, ChevronUp, Copy, CreditCard, RefreshCw, ShieldCheck } from "@/components/ui/Icons";
 import { customerApi } from "@/lib/customerApi";
 import { isDemoPreviewSession } from "@/lib/demo-preview";
+import { humanizeApiError, isAuthOrRateLimitError } from "@/lib/errorHumanizer";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
 import {
   openMidtransSnapPayment,
   type MidtransPaymentConfig,
@@ -31,7 +34,9 @@ function formatCountdown(msLeft: number): string {
 export default function CustomerPaymentVerificationPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const orderParam = typeof params?.id === "string" ? decodeURIComponent(params.id) : "";
+  const shouldAutoOpen = searchParams.get("autopen") === "1";
 
   const [order, setOrder] = useState<any | null>(null);
   const [paymentConfig, setPaymentConfig] = useState<MidtransPaymentConfig | null>(null);
@@ -40,8 +45,11 @@ export default function CustomerPaymentVerificationPage() {
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [copied, setCopied] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const pollBusyRef = useRef(false);
+  const pollingStoppedRef = useRef(false);
+  const autoOpenedRef = useRef(false);
 
   const payStatus = useMemo(
     () => String(order?.paymentStatus || "PENDING").toUpperCase(),
@@ -69,13 +77,19 @@ export default function CustomerPaymentVerificationPage() {
         if (res.data) {
           setOrder(res.data);
         }
-        if (res.message) {
+        if (res.message && !silent) {
           setStatusMessage(res.message);
         }
-      } catch (cause: any) {
+      } catch (cause: unknown) {
+        if (isAuthOrRateLimitError(cause)) {
+          pollingStoppedRef.current = true;
+        }
         if (!silent) {
           setError(
-            cause?.message || "Gagal memeriksa status verifikasi ke Midtrans."
+            humanizeApiError(
+              cause,
+              "Belum dapat memeriksa status pembayaran saat ini. Silakan coba sebentar lagi."
+            )
           );
         }
       } finally {
@@ -87,7 +101,7 @@ export default function CustomerPaymentVerificationPage() {
     []
   );
 
-  // Muat detail pesanan & konfigurasi publik Midtrans
+  // Muat detail pesanan & konfigurasi publik Midtrans + langsung cek status 1x
   useEffect(() => {
     if (!orderParam) return;
     if (!isDemoPreviewSession() && !customerApi.isAuthenticated()) {
@@ -98,6 +112,7 @@ export default function CustomerPaymentVerificationPage() {
     }
 
     let cancelled = false;
+    pollingStoppedRef.current = false;
     setLoading(true);
     setError("");
 
@@ -113,9 +128,9 @@ export default function CustomerPaymentVerificationPage() {
         setOrder(orderRes.data);
         if (cfg) setPaymentConfig(cfg);
       })
-      .catch((cause: any) => {
+      .catch((cause: unknown) => {
         if (cancelled) return;
-        setError(cause?.message || "Pesanan tidak ditemukan.");
+        setError(humanizeApiError(cause, "Pesanan tidak ditemukan."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -126,6 +141,41 @@ export default function CustomerPaymentVerificationPage() {
     };
   }, [orderParam, router]);
 
+  const handleOpenMidtrans = useCallback(async () => {
+    if (!order) return;
+    setError("");
+    await openMidtransSnapPayment({
+      snapToken: order.snapToken,
+      snapRedirectUrl: order.snapRedirectUrl,
+      config: paymentConfig,
+      callbacks: {
+        onSuccess: () => {
+          void verifyWithMidtrans(order.id);
+        },
+        onPending: () => {
+          setStatusMessage(
+            "Metode pembayaran sudah dipilih. Selesaikan transfer atau pemindaian QRIS — halaman ini otomatis berubah setelah dana diterima."
+          );
+          void verifyWithMidtrans(order.id, { silent: true });
+        },
+        onError: () => {
+          setError("Pembayaran belum selesai. Silakan buka kembali jendela pembayaran.");
+        },
+        onClose: () => {
+          void verifyWithMidtrans(order.id, { silent: true });
+        },
+      },
+    });
+  }, [order, paymentConfig, verifyWithMidtrans]);
+
+  // Auto-buka popup Midtrans Snap begitu tiba dari Checkout (?autopen=1)
+  useEffect(() => {
+    if (!shouldAutoOpen || !isPending || !order || autoOpenedRef.current) return;
+    if (!order.snapToken && !order.snapRedirectUrl) return;
+    autoOpenedRef.current = true;
+    void handleOpenMidtrans();
+  }, [shouldAutoOpen, isPending, order, handleOpenMidtrans]);
+
   // Countdown 1 detik untuk batas waktu bayar
   useEffect(() => {
     if (!isPending) return;
@@ -133,14 +183,43 @@ export default function CustomerPaymentVerificationPage() {
     return () => window.clearInterval(timer);
   }, [isPending]);
 
-  // Auto-cek verifikasi ke Midtrans Status API setiap 3 detik selama status masih PENDING
-  // Hanya berubah ke "Pembayaran Berhasil" setelah Midtrans mengonfirmasi settlement/capture.
+  // SSE real-time listener untuk PEMBAYARAN_LUNAS
+  useEffect(() => {
+    if (!isPending || !order?.id || isDemoPreviewSession()) return;
+    const targetId = order.id;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource(customerApi.notifications.streamUrl, {
+        withCredentials: true,
+      });
+      source.addEventListener("notification", (evt) => {
+        try {
+          const parsed = JSON.parse((evt as MessageEvent).data || "{}");
+          if (parsed?.tipe === "PEMBAYARAN_LUNAS") {
+            void verifyWithMidtrans(targetId, { silent: true });
+          }
+        } catch {
+          // ignore malformed SSE event
+        }
+      });
+      source.onerror = () => {
+        source?.close();
+      };
+    } catch {
+      // Fallback ke polling 5 detik
+    }
+    return () => {
+      source?.close();
+    };
+  }, [isPending, order?.id, verifyWithMidtrans]);
+
+  // Polling backup tiap 5 detik (berhenti otomatis jika 401/403/429 atau sudah lunas)
   useEffect(() => {
     if (!isPending || !order?.id) return;
     const targetId = order.id;
 
     const tick = async () => {
-      if (pollBusyRef.current) return;
+      if (pollBusyRef.current || pollingStoppedRef.current) return;
       pollBusyRef.current = true;
       try {
         await verifyWithMidtrans(targetId, { silent: true });
@@ -151,10 +230,10 @@ export default function CustomerPaymentVerificationPage() {
 
     const interval = window.setInterval(() => {
       void tick();
-    }, 3000);
+    }, 5000);
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !pollingStoppedRef.current) {
         void tick();
       }
     };
@@ -167,34 +246,6 @@ export default function CustomerPaymentVerificationPage() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [isPending, order?.id, verifyWithMidtrans]);
-
-  const handleOpenMidtrans = async () => {
-    if (!order) return;
-    setError("");
-    await openMidtransSnapPayment({
-      snapToken: order.snapToken,
-      snapRedirectUrl: order.snapRedirectUrl,
-      config: paymentConfig,
-      callbacks: {
-        // Jangan pernah langsung menandai berhasil di browser — selalu verifikasi ke Backend Midtrans!
-        onSuccess: () => {
-          void verifyWithMidtrans(order.id);
-        },
-        onPending: () => {
-          setStatusMessage(
-            "Metode pembayaran telah dipilih. Silakan lanjut ke Midtrans Sandbox Simulator untuk menyelesaikan pembayaran agar terverifikasi."
-          );
-          void verifyWithMidtrans(order.id, { silent: true });
-        },
-        onError: () => {
-          setError("Pembayaran belum selesai di Midtrans. Silakan coba lagi.");
-        },
-        onClose: () => {
-          void verifyWithMidtrans(order.id, { silent: true });
-        },
-      },
-    });
-  };
 
   const handleCopyCode = async () => {
     const code = order?.midtransOrderId || order?.kode || "";
@@ -212,9 +263,9 @@ export default function CustomerPaymentVerificationPage() {
     return (
       <section className="min-h-[70vh] bg-[#FAF8FF] px-5 py-16">
         <div className="mx-auto max-w-[540px] rounded-3xl border border-[#E2E7FF] bg-white p-8 text-center">
-          <div className="mx-auto size-10 animate-spin rounded-full border-3 border-[#DAE2FD] border-t-[#1E3A8A]" />
+          <div className="mx-auto size-10 animate-spin rounded-full border-3 border-[#DAE2FD] border-t-[#1565F5]" />
           <p className="mt-4 text-[14.5px] font-medium text-slate-600">
-            Memuat status verifikasi pembayaran…
+            Memuat rincian pembayaran…
           </p>
         </div>
       </section>
@@ -231,7 +282,7 @@ export default function CustomerPaymentVerificationPage() {
           </p>
           <Link
             href="/dashboard-customer/pesanan"
-            className="mt-6 inline-flex min-h-[46px] items-center justify-center rounded-full bg-[#1E3A8A] px-6 text-[14px] font-bold text-white"
+            className="mt-6 inline-flex min-h-[46px] items-center justify-center rounded-full bg-[#1565F5] px-6 text-[14px] font-bold text-white"
           >
             Ke Pesanan Saya
           </Link>
@@ -241,16 +292,11 @@ export default function CustomerPaymentVerificationPage() {
   }
 
   const orderCode = order.midtransOrderId || order.kode;
-  const simulatorUrl =
-    paymentConfig?.simulatorUrl || "https://simulator.sandbox.midtrans.com/";
-  const isSandboxMode = paymentConfig ? !paymentConfig.isProduction : true;
   const msLeft = order.paymentExpiredAt
     ? new Date(order.paymentExpiredAt).getTime() - nowTick
     : 0;
 
-  // ═══════════════════════════════════════════════════════════════
-  // STATE 2: PEMBAYARAN BERHASIL (Hanya setelah terverifikasi Midtrans!)
-  // ═══════════════════════════════════════════════════════════════
+  // STATE 2: PEMBAYARAN BERHASIL + STRUK DIGITAL
   if (isPaid) {
     const methodLabel = order.paymentMethod || order.paymentType;
     return (
@@ -274,13 +320,13 @@ export default function CustomerPaymentVerificationPage() {
               </svg>
             </div>
             <p className="mt-4 text-xs font-extrabold uppercase tracking-[0.12em] text-[#059669]">
-              Terverifikasi Midtrans · SOJU FnB
+              Pembayaran Terkonfirmasi · SOJU FnB
             </p>
             <h1 className="mt-1.5 text-[26px] font-bold tracking-[-0.02em] text-[#111827]">
               Pembayaran Berhasil!
             </h1>
             <p className="mt-2 text-[14.5px] leading-relaxed text-slate-600">
-              Pembayaran Anda telah terverifikasi. Pesanan sedang{" "}
+              Terima kasih! Pesanan Anda sedang{" "}
               <strong className="text-[#111827]">
                 {statusLabel[order.status] || "menunggu konfirmasi dapur"}
               </strong>{" "}
@@ -288,7 +334,6 @@ export default function CustomerPaymentVerificationPage() {
             </p>
           </div>
 
-          {/* Struk Digital SOJU */}
           <div className="mt-6 rounded-2xl border-2 border-dashed border-[#A7F3D0] bg-[#F8FFFB] p-5 text-[13.5px] text-[#064E3B]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#A7F3D0] pb-3">
               <div>
@@ -314,12 +359,9 @@ export default function CustomerPaymentVerificationPage() {
                 </strong>
               </p>
               {order.paidAt && (
-                <p>
-                  Terverifikasi Pada:{" "}
-                  {new Date(order.paidAt).toLocaleString("id-ID")}
-                </p>
+                <p>Terverifikasi Pada: {new Date(order.paidAt).toLocaleString("id-ID")}</p>
               )}
-              {order.namaPenerima && <p>Penerima: {order.namaPenerima}</p>}
+              {order.alamat && <p>Pengiriman: {order.alamat}</p>}
             </div>
 
             <div className="my-3 space-y-1.5 border-y border-dashed border-[#A7F3D0] py-3">
@@ -329,9 +371,7 @@ export default function CustomerPaymentVerificationPage() {
                     {item.namaProduk}
                     {item.varian ? ` (${item.varian})` : ""} × {item.jumlah}
                   </span>
-                  <span className="font-semibold tabular-nums">
-                    {money(item.subtotal)}
-                  </span>
+                  <span className="font-semibold tabular-nums">{money(item.subtotal)}</span>
                 </div>
               ))}
             </div>
@@ -351,9 +391,9 @@ export default function CustomerPaymentVerificationPage() {
           <div className="mt-6 flex flex-col gap-3 sm:flex-row print:hidden">
             <Link
               href={`/dashboard-customer/pesanan?kode=${encodeURIComponent(order.kode)}`}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-[#1E3A8A] px-5 text-[14.5px] font-bold text-white transition hover:bg-[#1565F5]"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-[#1565F5] px-5 text-[14.5px] font-bold text-white transition hover:bg-[#0B57D0]"
             >
-              Lihat Pesanan Saya
+              Pantau Pesanan Saya
             </Link>
             <Link
               href="/customer/menu"
@@ -367,9 +407,7 @@ export default function CustomerPaymentVerificationPage() {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // STATE 3: KEDALUWARSA / DIBATALKAN / GAGAL
-  // ═══════════════════════════════════════════════════════════════
+  // STATE 3: KEDALUWARSA / DIBATALKAN
   if (isExpiredOrFailed) {
     return (
       <section className="min-h-[70vh] bg-[#FAF8FF] px-5 py-12">
@@ -400,7 +438,7 @@ export default function CustomerPaymentVerificationPage() {
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/customer/menu"
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-[#1E3A8A] px-5 text-[14.5px] font-bold text-white"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-[#1565F5] px-5 text-[14.5px] font-bold text-white"
             >
               Buat Pesanan Baru
             </Link>
@@ -416,44 +454,38 @@ export default function CustomerPaymentVerificationPage() {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // STATE 1: MENUNGGU VERIFIKASI PEMBAYARAN (Simulator Midtrans Sandbox)
-  // ═══════════════════════════════════════════════════════════════
+  // STATE 1: MENUNGGU PEMBAYARAN (Bersih, profesional, tanpa teks simulator)
   return (
     <section className="min-h-[75vh] bg-[#FAF8FF] px-5 py-10">
-      <div className="mx-auto max-w-[580px] rounded-3xl border border-[#D8E2FF] bg-white p-6 shadow-sm sm:p-8">
-        {/* Status Menunggu Verifikasi */}
+      <div className="mx-auto max-w-[560px] rounded-3xl border border-[#D8E2FF] bg-white p-6 shadow-sm sm:p-8">
         <div className="text-center">
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-1.5 text-xs font-bold text-[#1D4ED8]">
             <span className="relative flex size-2.5">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#2563EB] opacity-75" />
               <span className="relative inline-flex size-2.5 rounded-full bg-[#1D4ED8]" />
             </span>
-            Menunggu Verifikasi Pembayaran
+            Menunggu Pembayaran
           </div>
           <h1 className="mt-3 text-[24px] font-bold tracking-[-0.02em] text-[#111827] sm:text-[26px]">
             Selesaikan Pembayaran Anda
           </h1>
           <p className="mt-1.5 text-[14px] leading-relaxed text-slate-600">
-            Layar ini akan tetap menunggu hingga pembayaran Anda{" "}
-            <strong className="text-[#111827]">terverifikasi di Midtrans</strong>{" "}
-            (lewat Simulator Midtrans Sandbox), lalu otomatis menampilkan{" "}
-            <strong className="text-[#059669]">Pembayaran Berhasil</strong>.
+            Pilih metode pembayaran pilihan Anda (QRIS, Virtual Account, atau E-Wallet). Halaman ini otomatis berubah setelah pembayaran diterima.
           </p>
         </div>
 
-        {/* Ringkasan Tagihan & Kode Pesanan */}
+        {/* Ringkasan Tagihan */}
         <div className="mt-6 rounded-2xl border border-[#E2E7FF] bg-[#F8FAFF] p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-[13px] font-semibold text-slate-600">Total Tagihan</span>
-            <span className="text-[24px] font-extrabold tabular-nums text-[#1E3A8A]">
+            <span className="text-[26px] font-extrabold tabular-nums text-[#1565F5]">
               {money(order.total)}
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E7FF] pt-3">
             <div>
-              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-slate-500">
-                ID Pesanan Midtrans
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Nomor Pesanan
               </p>
               <code className="font-mono text-[13.5px] font-bold text-[#111827]">
                 {orderCode}
@@ -468,126 +500,90 @@ export default function CustomerPaymentVerificationPage() {
               <button
                 type="button"
                 onClick={() => void handleCopyCode()}
-                className="min-h-[36px] rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#1E3A8A] transition hover:bg-[#EFF6FF]"
               >
-                {copied ? "✓ Tersalin" : "Salin ID"}
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Tersalin" : "Salin"}
               </button>
             </div>
           </div>
+
+          {/* Detail Item Expandable */}
+          <div className="mt-3 border-t border-[#E2E7FF] pt-2.5">
+            <button
+              type="button"
+              onClick={() => setDetailOpen((v) => !v)}
+              className="flex w-full items-center justify-between text-xs font-semibold text-slate-600 hover:text-[#1565F5]"
+            >
+              <span>Detail Pesanan ({(order.item || []).length} menu)</span>
+              {detailOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            {detailOpen && (
+              <div className="mt-2.5 space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+                {(order.item || []).map((item: any) => (
+                  <div key={item.id} className="flex justify-between gap-2">
+                    <span>
+                      {item.namaProduk}
+                      {item.varian ? ` (${item.varian})` : ""} × {item.jumlah}
+                    </span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {money(item.subtotal)}
+                    </span>
+                  </div>
+                ))}
+                {order.alamat && (
+                  <p className="pt-1 text-[11.5px] text-slate-500">Pengiriman: {order.alamat}</p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        {paymentConfig?.mockMode && (
-          <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
-            <strong>Perhatian Konfigurasi Server:</strong> Kunci Midtrans Sandbox (<code>MIDTRANS_SERVER_KEY</code>) belum aktif di server ini, sehingga verifikasi Simulator Midtrans belum bisa menerima status <code>settlement</code>.
-          </div>
-        )}
-
-        {/* 3 Langkah Pembayaran via Midtrans Sandbox Simulator */}
+        {/* Tombol Utama Pembayaran */}
         <div className="mt-6 space-y-3">
-          <div className="rounded-2xl border border-slate-200 p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#1E3A8A] text-xs font-extrabold text-white">
-                1
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[14.5px] font-bold text-[#111827]">
-                  Pilih Metode Pembayaran di Midtrans
-                </p>
-                <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600">
-                  Pilih <strong>Virtual Account (BCA / BNI / BRI / Mandiri)</strong> atau{" "}
-                  <strong>QRIS</strong> di jendela Midtrans untuk mendapatkan Nomor VA atau Kode QR.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleOpenMidtrans()}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#1E3A8A] px-5 text-[14px] font-bold text-white transition hover:bg-[#1565F5]"
-                  >
-                    Buka Pembayaran Midtrans
-                  </button>
-                  {order.snapRedirectUrl && (
-                    <a
-                      href={order.snapRedirectUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-[13.5px] font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      Buka di Tab Baru ↗
-                    </a>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => void handleOpenMidtrans()}
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#1565F5] px-6 text-[15px] font-bold text-white shadow-sm transition hover:bg-[#0B57D0]"
+          >
+            <CreditCard className="h-4.5 w-4.5" />
+            Bayar Sekarang via Midtrans
+          </button>
 
-          {isSandboxMode && (
-            <div className="rounded-2xl border border-slate-200 p-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#1565F5] text-xs font-extrabold text-white">
-                  2
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14.5px] font-bold text-[#111827]">
-                    Bayar Lewat Simulator Midtrans Sandbox
-                  </p>
-                  <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600">
-                    Buka Simulator Sandbox, pilih kanal yang sama (mis. BCA VA / QRIS), tempel Nomor VA / QR dari langkah 1, lalu klik <strong>Inquire → Pay</strong>.
-                  </p>
-                  <a
-                    href={simulatorUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#1565F5] bg-[#EEF4FF] px-5 text-[14px] font-bold text-[#1E3A8A] transition hover:bg-[#DCE8FF]"
-                  >
-                    Buka Simulator Midtrans Sandbox ↗
-                  </a>
-                </div>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void verifyWithMidtrans(order.id)}
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-[14px] font-semibold text-[#1E3A8A] transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
+            {checking ? "Memeriksa Status Pembayaran…" : "Saya Sudah Bayar · Cek Status"}
+          </button>
 
-          <div className="rounded-2xl border border-[#D8E2FF] bg-[#F5F8FF] p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#059669] text-xs font-extrabold text-white">
-                {isSandboxMode ? "3" : "2"}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[14.5px] font-bold text-[#111827]">
-                  Verifikasi Otomatis Setiap 3 Detik
-                </p>
-                <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600">
-                  {statusMessage ||
-                    "Setelah Anda menyelesaikan pembayaran di Simulator, halaman ini akan otomatis berganti menjadi Pembayaran Berhasil."}
-                </p>
-                <button
-                  type="button"
-                  disabled={checking}
-                  onClick={() => void verifyWithMidtrans(order.id)}
-                  className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#059669] bg-white px-5 text-[14px] font-bold text-[#047857] transition hover:bg-[#ECFDF5] disabled:opacity-50"
-                >
-                  {checking ? "Memeriksa ke Midtrans…" : "Saya Sudah Bayar · Cek Verifikasi"}
-                </button>
-              </div>
-            </div>
+          <div className="flex items-start gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>
+              {statusMessage ||
+                "Transaksi dilindungi Midtrans. Status pesanan akan otomatis diperbarui menjadi Lunas segera setelah pembayaran Anda diterima."}
+            </span>
           </div>
         </div>
 
-        {error && (
-          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </p>
-        )}
+        <FormErrorCard
+          title="Kendala pembayaran"
+          message={error}
+          onDismiss={() => setError("")}
+          className="mt-4"
+        />
 
         <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-[13.5px]">
           <Link
             href="/dashboard-customer/pesanan"
-            className="font-semibold text-slate-600 hover:text-[#1E3A8A]"
+            className="font-semibold text-slate-600 hover:text-[#1565F5]"
           >
-            ← Kembali ke Riwayat Pesanan
+            ← Riwayat Pesanan
           </Link>
-          <span className="text-xs text-slate-500">
-            {(order.item || []).length} menu · Ongkir Gratis
-          </span>
+          <span className="text-xs text-slate-500">Ongkir Gratis</span>
         </div>
       </div>
     </section>

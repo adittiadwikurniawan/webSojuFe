@@ -92,9 +92,9 @@ export interface ContactInfo {
 }
 
 const DEFAULT_CONTACT: ContactInfo = {
-  telepon: "+62 812 3456 7890",
-  email: "info@soju.com",
-  alamat: "Jl. Contoh No. 123\nKota, Provinsi 12345",
+  telepon: "",
+  email: "",
+  alamat: "",
   waNumber: FALLBACK_WA_NUMBER,
 };
 

@@ -1,5 +1,5 @@
+import { Plus } from "@/components/ui/Icons";
 import { ProductVisual } from "./ProductVisual";
-import { WhatsAppIcon } from "./icons";
 import { parseVarian } from "@/lib/whatsapp";
 
 interface ProductCardProps {
@@ -12,9 +12,26 @@ interface ProductCardProps {
 }
 
 /** Satu kartu = satu tombol: seluruh area bisa diklik dan membuka form pesanan. */
-export function ProductCard({ product, onOpen, badge, imageHeight = 190, showDescription = false, className = "" }: ProductCardProps) {
-  const varian = parseVarian(product.varian);
-  const varianHint = varian.length > 1 ? `${varian.length} varian` : varian[0];
+export function ProductCard({
+  product,
+  onOpen,
+  badge,
+  imageHeight = 190,
+  showDescription = false,
+  className = "",
+}: ProductCardProps) {
+  const activeVariants = Array.isArray(product.varianList)
+    ? product.varianList.filter((v: any) => v.aktif !== false)
+    : [];
+  const parsedVarian = parseVarian(product.varian);
+  const variantCount = activeVariants.length > 0 ? activeVariants.length : parsedVarian.length;
+  const varianHint =
+    variantCount > 1
+      ? `${variantCount} pilihan varian`
+      : variantCount === 1
+        ? activeVariants[0]?.namaVarian || parsedVarian[0]
+        : null;
+
   const promo = product.promo ?? null;
   const hasDiscount = Boolean(promo && Number(promo.diskonNominal) > 0);
   const normalPrice = Number(promo?.hargaNormal ?? product.hargaDefault ?? 0);
@@ -27,7 +44,10 @@ export function ProductCard({ product, onOpen, badge, imageHeight = 190, showDes
       aria-label={`Pilih ${product.namaBarang}`}
       className={`c-card group flex w-full flex-col overflow-hidden rounded-2xl bg-white text-left ${className}`}
     >
-      <div className="relative w-full overflow-hidden" style={{ height: imageHeight, backgroundColor: "#F2F3FF" }}>
+      <div
+        className="relative w-full overflow-hidden"
+        style={{ height: imageHeight, backgroundColor: "#F2F3FF" }}
+      >
         <ProductVisual src={product.gambar} alt={product.namaBarang} className="c-card-img" />
         {badge && (
           <span
@@ -56,7 +76,10 @@ export function ProductCard({ product, onOpen, badge, imageHeight = 190, showDes
       </div>
 
       <div className="flex flex-1 flex-col gap-1 p-4">
-        <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug" style={{ color: "#131B2E" }}>
+        <h3
+          className="line-clamp-2 text-[16px] font-semibold leading-snug"
+          style={{ color: "#131B2E" }}
+        >
           {product.namaBarang}
         </h3>
         {varianHint && (
@@ -89,11 +112,8 @@ export function ProductCard({ product, onOpen, badge, imageHeight = 190, showDes
               Rp {displayPrice.toLocaleString("id-ID")}
             </span>
           </div>
-          <span
-            className="c-card-cta inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-white"
-            style={{ backgroundColor: "#25D366" }}
-          >
-            {WhatsAppIcon}
+          <span className="c-card-cta inline-flex h-9 items-center gap-1 rounded-full bg-[#1565F5] px-3.5 text-[13px] font-semibold text-white transition group-hover:bg-[#0B57D0]">
+            <Plus className="h-4 w-4" />
             Pilih
           </span>
         </div>

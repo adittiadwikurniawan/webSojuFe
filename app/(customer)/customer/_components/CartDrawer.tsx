@@ -80,7 +80,7 @@ export function CartDrawer() {
                 <span className="text-sm" style={{ color: "#757682" }}>Perkiraan total</span>
                 <strong className="text-lg tabular-nums" style={{ color: "#00236F" }}>{rupiah(cart.total)}</strong>
               </div>
-              <p className="text-xs leading-5" style={{ color: "#757682" }}>Harga dan ketersediaan akan dikonfirmasi kembali oleh penjual melalui WhatsApp.</p>
+              <p className="text-xs leading-5" style={{ color: "#757682" }}>Diskon promo &amp; kode voucher otomatis dihitung di halaman Checkout.</p>
               <button type="button" onClick={() => { cart.closeCart(); router.push("/customer/checkout"); }} className="flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-white" style={{ backgroundColor: "#1E3A8A" }}>
                 Lanjut ke Checkout
               </button>

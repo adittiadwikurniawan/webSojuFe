@@ -3,13 +3,27 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { Icon } from "./Icon";
 import { greeting } from "./format";
 
-type WelcomeHeaderProps = { period: string | null };
+export type SummaryRangeKey = "7d" | "30d" | "month";
 
-export function WelcomeHeader({ period }: WelcomeHeaderProps) {
-  const [selectedDate, setSelectedDate] = useState("");
+type WelcomeHeaderProps = {
+  period: string | null;
+  summaryRange: SummaryRangeKey;
+  onSummaryRangeChange: (next: SummaryRangeKey) => void;
+};
+
+const RANGE_OPTIONS: Array<{ id: SummaryRangeKey; label: string }> = [
+  { id: "7d", label: "7 Hari" },
+  { id: "30d", label: "30 Hari" },
+  { id: "month", label: "Bulan Ini" },
+];
+
+export function WelcomeHeader({
+  period,
+  summaryRange,
+  onSummaryRangeChange,
+}: WelcomeHeaderProps) {
   const [ownerName, setOwnerName] = useState("Pengelola");
   const [role, setRole] = useState<string>("ADMIN");
 
@@ -39,14 +53,6 @@ export function WelcomeHeader({ period }: WelcomeHeaderProps) {
     };
   }, []);
 
-  const displayedDate = selectedDate
-    ? new Intl.DateTimeFormat("id-ID", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }).format(new Date(`${selectedDate}T00:00:00`))
-    : period || "Hari ini";
-
   return (
     <section className="rounded-3xl border border-slate-200 bg-white px-5 py-6 shadow-[0_4px_16px_rgba(15,23,42,0.04)] sm:px-7">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -58,28 +64,37 @@ export function WelcomeHeader({ period }: WelcomeHeaderProps) {
             {greeting()}, {ownerName}
           </h1>
           <p className="max-w-2xl text-[14.5px] leading-relaxed text-slate-600">
-            Pantau pesanan masuk, catat transaksi kasir, dan kelola katalog frozen food dari satu tempat.
+            Pantau pesanan masuk, catat transaksi kasir, dan kelola katalog kuliner serta frozen food dari satu tempat.
           </p>
         </div>
 
         <div className="flex shrink-0 flex-col gap-1.5 self-start lg:items-end">
-          <span className="text-[12px] font-semibold text-slate-500">Periode acuan</span>
-          <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-[14px] font-semibold text-[#1E3A8A] transition hover:bg-slate-50">
-            <Icon name="calendar" size={17} stroke={1.65} className="text-[#1565F5]" />
-            <span>{displayedDate}</span>
-            <Icon name="down" size={14} stroke={1.8} className="ml-1 text-slate-500" />
-            <input
-              aria-label="Pilih tanggal"
-              type="date"
-              value={selectedDate}
-              onChange={(event) => setSelectedDate(event.target.value)}
-              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-            />
-          </label>
+          <span className="text-[12px] font-semibold text-slate-500">
+            Periode Ringkasan{period ? ` · ${period}` : ""}
+          </span>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {RANGE_OPTIONS.map((opt) => {
+              const active = summaryRange === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSummaryRangeChange(opt.id)}
+                  className={`min-h-9 rounded-lg px-3.5 text-[13px] font-semibold transition ${
+                    active
+                      ? "bg-[#1565F5] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Jalan pintas ramah usia 20–50+ (target klik >= 44px, selalu berlabel jelas) */}
+      {/* Jalan pintas ramah semua usia */}
       <div className="mt-5 flex flex-wrap gap-2.5 border-t border-slate-100 pt-5">
         <Link
           href="/dashboard/pos"
@@ -97,7 +112,7 @@ export function WelcomeHeader({ period }: WelcomeHeaderProps) {
           href="/dashboard/cms"
           className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[14px] font-semibold text-slate-800 transition hover:bg-slate-50"
         >
-          <span>Atur Menu &amp; Stok</span>
+          <span>Kelola Menu</span>
         </Link>
         {role === "SUPER_ADMIN" && (
           <Link

@@ -23,7 +23,6 @@ interface CartLine {
   nama: string;
   harga: number;
   hargaMinimum: number;
-  stokTersedia: number | null;
   qty: number;
 }
 
@@ -34,7 +33,6 @@ interface HoldBillTab {
   namaPelanggan: string;
   metodeBayar: "Tunai" | "QRIS" | "Transfer Bank";
   voucherKode: string;
-  isMember: boolean;
   catatan: string;
   items: CartLine[];
 }
@@ -53,7 +51,6 @@ function makeTab(index: number, kanal: HoldBillTab["kanal"] = "Order WA"): HoldB
     namaPelanggan: "",
     metodeBayar: "Tunai",
     voucherKode: "",
-    isMember: false,
     catatan: "",
     items: [],
   };
@@ -123,8 +120,6 @@ export default function PosMdiPage() {
                 ...v,
                 harga: Number(v.harga) || 0,
                 hargaMinimum: Number(v.hargaMinimum) || 0,
-                stok: Number(v.stok) || 0,
-                stokMinimum: Number(v.stokMinimum) || 5,
               }))
             : [],
         }))
@@ -166,7 +161,6 @@ export default function PosMdiPage() {
             hargaMinimum: line.hargaMinimum,
           })),
           voucherKode: activeTab.voucherKode.trim() || undefined,
-          isMember: activeTab.isMember,
         });
         if (!cancelled && res.success) {
           setSimulation(res.data);
@@ -225,20 +219,15 @@ export default function PosMdiPage() {
     const nama = variant ? `${product.namaBarang} (${variant.namaVarian})` : product.namaBarang;
     const harga = variant ? variant.harga : product.hargaDefault;
     const hargaMinimum = variant ? variant.hargaMinimum : Math.round(harga * 0.8);
-    const stokTersedia = variant ? variant.stok : null;
 
-    if (stokTersedia !== null && stokTersedia <= 0) {
-      setToast({ kind: "err", text: `Stok ${nama} sedang habis.` });
+    if (variant && !variant.aktif) {
+      setToast({ kind: "err", text: `${nama} sedang tidak tersedia (Habis).` });
       return;
     }
 
     updateActiveTab((tab) => {
       const existing = tab.items.find((i) => i.key === key);
       if (existing) {
-        if (stokTersedia !== null && existing.qty >= stokTersedia) {
-          setToast({ kind: "err", text: `Maksimal stok tersedia untuk ${nama} adalah ${stokTersedia}.` });
-          return tab;
-        }
         return {
           ...tab,
           items: tab.items.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i)),
@@ -248,7 +237,7 @@ export default function PosMdiPage() {
         ...tab,
         items: [
           ...tab.items,
-          { key, produkId: product.id, produkVarianId, nama, harga, hargaMinimum, stokTersedia, qty: 1 },
+          { key, produkId: product.id, produkVarianId, nama, harga, hargaMinimum, qty: 1 },
         ],
       };
     });
@@ -258,12 +247,7 @@ export default function PosMdiPage() {
     updateActiveTab((tab) => ({
       ...tab,
       items: tab.items
-        .map((i) => {
-          if (i.key !== key) return i;
-          const next = i.qty + delta;
-          if (i.stokTersedia !== null && next > i.stokTersedia) return i;
-          return { ...i, qty: next };
-        })
+        .map((i) => (i.key === key ? { ...i, qty: i.qty + delta } : i))
         .filter((i) => i.qty > 0),
     }));
   };
@@ -279,7 +263,6 @@ export default function PosMdiPage() {
         metodeBayar: activeTab.metodeBayar,
         catatan: activeTab.catatan.trim() || undefined,
         voucherKode: activeTab.voucherKode.trim() || undefined,
-        isMember: activeTab.isMember,
         items: activeTab.items.map((i) => ({
           produkId: i.produkId,
           produkVarianId: i.produkVarianId,
@@ -291,7 +274,7 @@ export default function PosMdiPage() {
       const totalAkhir = res.data?.pricing?.totalAkhir ?? 0;
       setToast({
         kind: "ok",
-        text: `Transaksi ${kodeNota} berhasil dicatat (${formatRp(totalAkhir)}). Stok otomatis diperbarui.`,
+        text: `Transaksi ${kodeNota} berhasil dicatat (${formatRp(totalAkhir)}) ke laporan keuangan.`,
       });
 
       // Reset current tab cleanly
@@ -335,7 +318,7 @@ export default function PosMdiPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#1565F5]">
-            Tab-Based MDI Workspace · Hold Bill
+            Kasir Multi-Antrean · Tahan Pesanan
           </p>
           <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#111827]">
             Kasir &amp; Tahan Pesanan
@@ -446,8 +429,8 @@ export default function PosMdiPage() {
                 href="/dashboard/cms"
                 className="flex flex-col items-start rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:border-[#1565F5]"
               >
-                <span className="text-[14px] font-bold text-[#1E3A8A]">Cek Stok &amp; Studio Menu ↗</span>
-                <span className="mt-0.5 text-[12.5px] text-slate-500">Buka editor menu &amp; stok freezer</span>
+                <span className="text-[14px] font-bold text-[#1E3A8A]">Kelola Menu &amp; Varian ↗</span>
+                <span className="mt-0.5 text-[12.5px] text-slate-500">Buka editor katalog menu dan status ketersediaan</span>
               </Link>
               <Link
                 href="/dashboard/promo"
@@ -527,35 +510,29 @@ export default function PosMdiPage() {
 
                     {activeVariants.length > 0 ? (
                       <div className="flex flex-col gap-2">
-                        {activeVariants.map((variant) => {
-                          const lowStock = variant.stok <= variant.stokMinimum;
-                          return (
-                            <div
-                              key={variant.id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-[13.5px] font-semibold text-[#111827]">
-                                  {variant.namaVarian}
-                                </p>
-                                <p className="text-[12px] tabular-nums text-slate-500">
-                                  {formatRp(variant.harga)} ·{" "}
-                                  <span className={lowStock ? "font-bold text-amber-700" : "text-emerald-700"}>
-                                    Stok {variant.stok}
-                                  </span>
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={variant.stok <= 0}
-                                onClick={() => addItemToTab(product, variant)}
-                                className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-[#1E3A8A] px-3 text-[13px] font-semibold text-white transition hover:bg-[#1565F5] disabled:cursor-not-allowed disabled:opacity-45"
-                              >
-                                {variant.stok <= 0 ? "Habis" : "+ Pilih"}
-                              </button>
+                        {activeVariants.map((variant) => (
+                          <div
+                            key={variant.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-[13.5px] font-semibold text-[#111827]">
+                                {variant.namaVarian}
+                              </p>
+                              <p className="text-[12px] tabular-nums text-slate-500">
+                                {formatRp(variant.harga)} ·{" "}
+                                <span className="font-medium text-emerald-700">Tersedia</span>
+                              </p>
                             </div>
-                          );
-                        })}
+                            <button
+                              type="button"
+                              onClick={() => addItemToTab(product, variant)}
+                              className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-[#1E3A8A] px-3 text-[13px] font-semibold text-white transition hover:bg-[#1565F5]"
+                            >
+                              + Pilih
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     ) : (
                       <button
@@ -647,19 +624,6 @@ export default function PosMdiPage() {
               </label>
             </div>
 
-            {/* Toggle iOS Member */}
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5">
-              <span className="text-[13.5px] font-semibold text-slate-700">
-                Terapkan Diskon Member
-              </span>
-              <input
-                type="checkbox"
-                checked={activeTab.isMember}
-                onChange={(e) => updateActiveTab((t) => ({ ...t, isMember: e.target.checked }))}
-                className="size-5 accent-[#10B981]"
-              />
-            </label>
-
             {/* Daftar Item Keranjang */}
             <div className="flex flex-col gap-2">
               {activeTab.items.length === 0 ? (
@@ -738,7 +702,7 @@ export default function PosMdiPage() {
               </div>
               {simulation?.terkunciHargaMinimum && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">
-                  Guardrail aktif: diskon otomatis dibatasi agar tidak di bawah total harga minimum ({formatRp(simulation.totalHargaMinimum)}).
+                  Batas Harga Terendah (Anti-Rugi) aktif: diskon dibatasi agar tidak di bawah total batas minimum ({formatRp(simulation.totalHargaMinimum)}).
                 </p>
               )}
               {simulation?.alasanVoucherDitolak && (

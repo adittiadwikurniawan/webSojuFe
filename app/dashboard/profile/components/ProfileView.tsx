@@ -20,7 +20,7 @@ export function ProfileView() {
     email: "",
     telepon: "",
     jabatan: "Pemilik Toko",
-    toko: "Buku Dapur",
+    toko: "SOJU FnB",
   });
   const [pengaturan, setPengaturan] = useState<Pengaturan>({
     notifWa: true,

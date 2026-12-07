@@ -18,16 +18,15 @@ export function AiHeader({
   isReindexing,
   conversationCount,
   aiStatus,
-  onReindex,
   onOpenUploadModal,
   onOpenKnowledgeManager,
   onToggleHistory,
 }: AiHeaderProps) {
-  const providerBadge = aiStatus
-    ? aiStatus.provider === "gemini"
-      ? `Gemini AI Studio · ${aiStatus.generationModel}`
-      : `OpenRouter · ${aiStatus.generationModel}`
-    : "Hybrid RAG Aktif";
+  const statusBadge = aiStatus
+    ? aiStatus.needsReindex
+      ? "Perlu Disegarkan"
+      : `Asisten Aktif · ${aiStatus.documentsCount} Dokumen`
+    : "Asisten Aktif";
 
   return (
     <section className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -42,18 +41,13 @@ export function AiHeader({
                 ? "bg-[#fffbeb] text-[#b45309]"
                 : "bg-ok-tint text-ok-text"
             }`}
-            title={
-              aiStatus
-                ? `${aiStatus.documentsCount} dokumen · ${aiStatus.chunksCount} chunk (${aiStatus.embeddingModel})`
-                : undefined
-            }
           >
             <span
               className={`size-1.5 rounded-full ${
                 aiStatus?.needsReindex ? "bg-[#f59e0b]" : "bg-ok"
               }`}
             />
-            {providerBadge}
+            {statusBadge}
           </span>
         </div>
         <p className="text-[13.5px] text-body">
@@ -85,15 +79,6 @@ export function AiHeader({
             <Button
               size="sm"
               variant="secondary"
-              icon="settings"
-              onClick={onOpenKnowledgeManager}
-              disabled={isReindexing}
-            >
-              Kelola AI
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
               icon="upload"
               onClick={onOpenUploadModal}
               disabled={isReindexing}
@@ -102,12 +87,12 @@ export function AiHeader({
             </Button>
             <Button
               size="sm"
-              variant="outline"
-              icon="refresh"
-              onClick={onReindex}
+              variant="secondary"
+              icon="settings"
+              onClick={onOpenKnowledgeManager}
               disabled={isReindexing}
             >
-              {isReindexing ? "Mengindeks Ulang..." : "Reindex Pengetahuan"}
+              Kelola AI
             </Button>
           </>
         )}

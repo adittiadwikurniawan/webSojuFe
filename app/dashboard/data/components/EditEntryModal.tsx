@@ -9,7 +9,8 @@ import { errMsg, todayStr } from "./format";
 import { Modal } from "./Modal";
 import type { Entry, Kolom } from "./types";
 import { useToast } from "@/components/feedback/ToastProvider";
-import { StateBanner } from "@/components/feedback/StateBanner";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 
 type EditEntryModalProps = { entry: Entry; columns: Kolom[]; onClose: () => void; onSaved: () => void };
 
@@ -71,11 +72,23 @@ export function EditEntryModal({ entry, columns, onClose, onSaved }: EditEntryMo
       <div className="flex flex-col gap-4">
         <Field label="Tanggal" type="date" value={form.tanggal} onChange={(v) => setForm((f) => ({ ...f, tanggal: v }))} />
         <Field label="Keterangan" value={form.detail} onChange={(v) => setForm((f) => ({ ...f, detail: v }))} />
-        <Field label="Nominal (Rp)" type="number" prefix="Rp" value={form.nominal} onChange={(v) => setForm((f) => ({ ...f, nominal: v }))} required />
+        <div>
+          <label className="mb-1.5 block text-[13px] font-semibold text-ink">
+            Nominal <span className="text-red-500">*</span>
+          </label>
+          <RupiahInput
+            value={form.nominal}
+            placeholder="20.000"
+            onValueChange={(_, rawDigits) => {
+              setForm((f) => ({ ...f, nominal: rawDigits }));
+              if (error) setError("");
+            }}
+          />
+        </div>
         {columns.map((c) => (
           <DynamicColumnField key={c.id} kolom={c} value={custom[String(c.id)] || ""} onChange={(v) => setCustom((prev) => ({ ...prev, [String(c.id)]: v }))} />
         ))}
-        {error && <StateBanner title="Perubahan belum tersimpan" code="ERR-S203">{error}</StateBanner>}
+        {error && <FormErrorCard title="Perubahan belum tersimpan" message={error} onDismiss={() => setError("")} />}
       </div>
     </Modal>
   );

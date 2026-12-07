@@ -51,7 +51,7 @@ const backendApiOrigin = (process.env.BACKEND_API_ORIGIN || "")
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  output: "standalone",
+  output: process.env.DOCKER_BUILD === "1" ? "standalone" : undefined,
   async rewrites() {
     if (!backendApiOrigin) {
       return [];

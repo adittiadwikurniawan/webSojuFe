@@ -55,7 +55,7 @@ export function ContactModal({ open, onClose, form, onForm, saving, error, onCle
         <Field
           label="Alamat Lengkap"
           type="textarea"
-          placeholder="Contoh: Jl. Contoh No. 123, Kota, Provinsi"
+          placeholder="Contoh: Jl. Soekarno Hatta No. 10, Malang"
           value={form.alamat}
           onChange={(v) => {
             onClearError?.();

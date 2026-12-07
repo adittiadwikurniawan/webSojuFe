@@ -47,9 +47,9 @@ export function KpiGrid({ saldoKas, pp }: KpiGridProps) {
       />
       <StatCard
         label="Laba / Rugi"
-        value={pp ? rupiah(Math.abs(laba)) : "—"}
+        value={pp ? rupiah(laba) : "—"}
         sub={pp ? (laba >= 0 ? "laba bersih" : "rugi bersih") : "periode ini"}
-        change={pp ? (laba >= 0 ? "POSITIF" : "NEGATIF") : ""}
+        change={pp ? (laba >= 0 ? "POSITIF" : "DEFISIT") : ""}
         icon={laba >= 0 ? "trend" : "trendDown"}
         tone={!pp ? "brand" : laba >= 0 ? "ok" : "bad"}
       />

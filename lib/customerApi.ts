@@ -1,4 +1,5 @@
 import { isDemoPreviewSession } from "./demo-preview";
+import { ApiError } from "./errorHumanizer";
 
 const API_ROOT = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/api\/v1\/?$/, "");
 const CUSTOMER_API = `${API_ROOT}/api/customer`;
@@ -194,7 +195,7 @@ async function request<T>(path: string, options: RequestInit = {}, requiresAuth 
   const body = await response.json().catch(() => ({ message: "Terjadi kesalahan" }));
   if (!response.ok) {
     if (response.status === 401 && requiresAuth) customerToken.clear();
-    throw new Error(body.message || "Permintaan customer gagal");
+    throw new ApiError(body.message || "Permintaan customer gagal", response.status);
   }
   return body as T;
 }
@@ -213,6 +214,10 @@ export const customerApi = {
   },
   logout: () => {
     customerToken.clear();
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("soju_customer_cart");
+      window.dispatchEvent(new Event("soju:customer-logout"));
+    }
     if (!isDemoPreviewSession()) {
       void fetch(`${CUSTOMER_API}/auth/keluar`, {
         method: "POST",
@@ -297,14 +302,6 @@ export const customerApi = {
         method: "POST",
       }
     ),
-  complaints: {
-    getAll: () => request<{ success: boolean; data: any[] }>("/komplain"),
-    create: (payload: { pesananId?: number | null; judul: string; deskripsi: string }) =>
-      request<{ success: boolean; data: any; message?: string }>("/komplain", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
-  },
   notifications: {
     streamUrl: `${CUSTOMER_API}/notifications/stream`,
     getAll: (params?: { limit?: number; unreadOnly?: boolean }) => {

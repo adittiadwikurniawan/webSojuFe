@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ProductVisual } from "./ProductVisual";
-import { ChevronDownIcon, CloseIcon, MinusIcon, PlusIcon } from "./icons";
+import { CloseIcon, MinusIcon, PlusIcon } from "./icons";
 import { parseVarian } from "@/lib/whatsapp";
 import { useCart } from "@/components/customer/CartContext";
+import { FieldErrorCard } from "@/components/ui/FieldErrorCard";
 
 interface OrderModalProps {
   product: any | null;
@@ -17,16 +18,38 @@ const MAX_QTY = 99;
 
 export function OrderModal({ product, onClose }: OrderModalProps) {
   if (typeof document === "undefined" || !product) return null;
-  // key = id supaya form (varian/jumlah/catatan) selalu mulai bersih untuk tiap menu.
   return createPortal(<OrderSheet key={product.id} product={product} onClose={onClose} />, document.body);
+}
+
+interface VariantOption {
+  label: string;
+  harga: number;
 }
 
 function OrderSheet({ product, onClose }: { product: any; onClose: () => void }) {
   const cart = useCart();
-  const varianList = useMemo(() => parseVarian(product.varian), [product.varian]);
-  const hasVarian = varianList.length > 0;
 
-  const [varian, setVarian] = useState("");
+  const variantOptions = useMemo<VariantOption[]>(() => {
+    const dbVariants: any[] = Array.isArray(product.varianList)
+      ? product.varianList.filter((v: any) => v.aktif !== false)
+      : [];
+    if (dbVariants.length > 0) {
+      return dbVariants.map((v: any) => ({
+        label: String(v.namaVarian || "").trim(),
+        harga: Number(v.harga ?? product.hargaDefault ?? 0),
+      }));
+    }
+    return parseVarian(product.varian).map((name) => ({
+      label: name,
+      harga: Number(product.hargaDefault ?? 0),
+    }));
+  }, [product]);
+
+  const hasVarian = variantOptions.length > 0;
+
+  const [varian, setVarian] = useState(() =>
+    variantOptions.length === 1 ? variantOptions[0].label : ""
+  );
   const [jumlah, setJumlah] = useState(1);
   const [qtyText, setQtyText] = useState("1");
   const [catatan, setCatatan] = useState("");
@@ -34,19 +57,32 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
   const [closing, setClosing] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<Element | null>(null);
   const uid = useId();
 
+  const selectedVariantObj = useMemo(
+    () => variantOptions.find((v) => v.label === varian) || null,
+    [variantOptions, varian]
+  );
+
   const promo = product.promo ?? null;
-  const hasDiscount = Boolean(promo && Number(promo.diskonNominal) > 0);
-  const normalPrice = Number(promo?.hargaNormal ?? product.hargaDefault ?? 0);
-  const price = hasDiscount ? Number(promo.hargaPromo) : normalPrice;
+  const baseDefault = Number(promo?.hargaNormal ?? product.hargaDefault ?? 0);
+  const normalPrice = selectedVariantObj ? selectedVariantObj.harga : baseDefault;
+  const hasDiscount = Boolean(
+    promo &&
+      Number(promo.diskonNominal) > 0 &&
+      (!selectedVariantObj || selectedVariantObj.harga === baseDefault)
+  );
+  const price = hasDiscount
+    ? Number(promo.hargaPromo)
+    : promo && Number(promo.diskonNominal) > 0
+      ? Math.max(0, normalPrice - Number(promo.diskonNominal))
+      : normalPrice;
+  const effectiveHasDiscount = price < normalPrice;
   const normalTotal = normalPrice * jumlah;
   const total = price * jumlah;
 
-  // onClose disimpan di ref: parent boleh re-render (mis. hero auto-slide) tanpa mengganggu fokus/animasi.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -60,7 +96,6 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
     window.setTimeout(() => onCloseRef.current(), EXIT_MS);
   }, []);
 
-  /* Kunci scroll, fokus awal, Escape, dan jebakan fokus (Tab) selama modal terbuka. */
   useEffect(() => {
     returnFocusRef.current = document.activeElement;
     const prevOverflow = document.body.style.overflow;
@@ -104,14 +139,22 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
   const handleAddToCart = () => {
     if (hasVarian && !varian) {
       setVarianError(true);
-      selectRef.current?.focus();
       return;
     }
-    cart.addItem(product, varian, jumlah, catatan);
+    cart.addItem(
+      { ...product, hargaDefault: normalPrice, hargaPromo: effectiveHasDiscount ? price : undefined },
+      varian,
+      jumlah,
+      catatan
+    );
     requestClose();
   };
 
-  const fieldStyle: React.CSSProperties = { borderColor: "#DAE2FD", color: "#131B2E", backgroundColor: "#FFFFFF" };
+  const fieldStyle: React.CSSProperties = {
+    borderColor: "#DAE2FD",
+    color: "#131B2E",
+    backgroundColor: "#FFFFFF",
+  };
 
   return (
     <div
@@ -135,7 +178,11 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
           onClick={requestClose}
           aria-label="Tutup"
           className="c-press absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full"
-          style={{ backgroundColor: "rgba(255,255,255,0.92)", color: "#00236F", boxShadow: "0 1px 6px rgba(0,0,0,0.15)" }}
+          style={{
+            backgroundColor: "rgba(255,255,255,0.92)",
+            color: "#00236F",
+            boxShadow: "0 1px 6px rgba(0,0,0,0.15)",
+          }}
         >
           {CloseIcon}
         </button>
@@ -157,11 +204,11 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
               <div className="flex flex-wrap items-baseline gap-2">
                 <span
                   className="text-[22px] font-bold tabular-nums"
-                  style={{ color: hasDiscount ? "#DC2626" : "#00236F" }}
+                  style={{ color: effectiveHasDiscount ? "#DC2626" : "#00236F" }}
                 >
                   Rp {price.toLocaleString("id-ID")}
                 </span>
-                {hasDiscount && (
+                {effectiveHasDiscount && (
                   <span className="text-[14px] line-through tabular-nums text-slate-400">
                     Rp {normalPrice.toLocaleString("id-ID")}
                   </span>
@@ -201,40 +248,45 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
 
             <div className="flex flex-col gap-4">
               {hasVarian && (
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`${uid}-varian`} className="text-[13px] font-semibold" style={{ color: "#131B2E" }}>
-                    Varian
-                  </label>
-                  <div className="relative">
-                    <select
-                      id={`${uid}-varian`}
-                      ref={selectRef}
-                      value={varian}
-                      onChange={(e) => {
-                        setVarian(e.target.value);
-                        setVarianError(false);
-                      }}
-                      aria-invalid={varianError}
-                      aria-describedby={varianError ? `${uid}-varian-err` : undefined}
-                      className="c-field h-12 w-full appearance-none rounded-xl border pl-4 pr-11 text-[15px]"
-                      style={{ ...fieldStyle, borderColor: varianError ? "#BA1A1A" : "#DAE2FD", color: varian ? "#131B2E" : "#757682" }}
-                    >
-                      <option value="">Pilih varian</option>
-                      {varianList.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" style={{ color: "#757682" }}>
-                      {ChevronDownIcon}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-[#131B2E]">
+                      Pilih Varian
+                    </span>
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1565F5]">
+                      Wajib
                     </span>
                   </div>
-                  {varianError && (
-                    <p id={`${uid}-varian-err`} role="alert" className="text-[12.5px]" style={{ color: "#BA1A1A" }}>
-                      Pilih varian dulu sebelum memesan.
-                    </p>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {variantOptions.map((opt) => {
+                      const active = varian === opt.label;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => {
+                            setVarian(opt.label);
+                            setVarianError(false);
+                          }}
+                          className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] font-semibold transition ${
+                            active
+                              ? "border-[#1565F5] bg-[#EEF4FF] text-[#00236F] ring-2 ring-[#1565F5]/20"
+                              : "border-[#DAE2FD] bg-white text-[#334155] hover:border-[#93B4FF]"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {variantOptions.some((o) => o.harga !== variantOptions[0].harga) && (
+                            <span className="text-[12px] font-normal text-slate-500 tabular-nums">
+                              Rp {opt.harga.toLocaleString("id-ID")}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <FieldErrorCard
+                    message={varianError ? "Pilih salah satu varian terlebih dahulu sebelum menambah ke keranjang." : null}
+                  />
                 </div>
               )}
 
@@ -280,7 +332,11 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor={`${uid}-note`} className="flex items-baseline justify-between text-[13px] font-semibold" style={{ color: "#131B2E" }}>
+                <label
+                  htmlFor={`${uid}-note`}
+                  className="flex items-baseline justify-between text-[13px] font-semibold"
+                  style={{ color: "#131B2E" }}
+                >
                   <span>
                     Catatan <span className="font-normal" style={{ color: "#757682" }}>(opsional)</span>
                   </span>
@@ -294,7 +350,7 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
                   maxLength={200}
                   value={catatan}
                   onChange={(e) => setCatatan(e.target.value)}
-                  placeholder="Contoh: tanpa saus, dikirim sore"
+                  placeholder="Contoh: tanpa saus, sambal dipisah, dikirim sore"
                   className="c-field w-full resize-none rounded-xl border px-4 py-3 text-[15px] leading-[22px]"
                   style={fieldStyle}
                 />
@@ -303,20 +359,23 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 border-t px-5 py-4 sm:px-6" style={{ borderColor: "#E2E7FF", backgroundColor: "#FFFFFF" }}>
+        <div
+          className="flex flex-col gap-3 border-t px-5 py-4 sm:px-6"
+          style={{ borderColor: "#E2E7FF", backgroundColor: "#FFFFFF" }}
+        >
           <div className="flex items-baseline justify-between">
             <span className="text-[13px]" style={{ color: "#757682" }}>
               Perkiraan total
             </span>
             <div className="flex items-baseline gap-2">
-              {hasDiscount && (
+              {effectiveHasDiscount && (
                 <span className="text-[13px] line-through tabular-nums text-slate-400">
                   Rp {normalTotal.toLocaleString("id-ID")}
                 </span>
               )}
               <span
                 className="text-[18px] font-bold tabular-nums"
-                style={{ color: hasDiscount ? "#DC2626" : "#00236F" }}
+                style={{ color: effectiveHasDiscount ? "#DC2626" : "#00236F" }}
               >
                 Rp {total.toLocaleString("id-ID")}
               </span>
@@ -325,8 +384,7 @@ function OrderSheet({ product, onClose }: { product: any; onClose: () => void })
           <button
             type="button"
             onClick={handleAddToCart}
-            className="c-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-white"
-            style={{ backgroundColor: "#25D366" }}
+            className="c-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1565F5] text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#0B57D0]"
           >
             <span aria-hidden="true" className="text-xl leading-none">+</span>
             Tambah ke Keranjang

@@ -2,8 +2,12 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { MailCheck, Sparkles, CheckCircle2 } from "@/components/ui/Icons";
 import { customerApi } from "@/lib/customerApi";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
+import { FieldErrorCard } from "@/components/ui/FieldErrorCard";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TECHNICAL_ERROR_PATTERN = /fetch|load failed|network|an error occurred|http error/i;
@@ -169,24 +173,33 @@ function CustomerVerifyEmailContent() {
 
     if (onboardingStep === "welcome") {
       return (
-        <div className="c-rise mx-auto flex min-h-[68vh] w-full max-w-[440px] flex-col items-center justify-between rounded-3xl border border-[#E2E8F0] bg-white px-7 py-12 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
-          <div />
-          <div className="space-y-2">
-            <p className="text-[26px] font-normal leading-snug tracking-[-0.02em] text-[#111827]">
-              Halo <span className="font-bold text-[#111827]">{displayName}</span>
+        <div className="c-rise mx-auto flex min-h-[64vh] w-full max-w-[440px] flex-col items-center justify-between overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-[0_18px_48px_rgba(21,101,245,0.10)]">
+          <div className="flex w-full flex-col items-center bg-gradient-to-br from-[#0F2F7F] via-[#1565F5] to-[#3B82F6] px-7 py-10 text-center text-white">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-xs">
+              <Image src="/soju.png" alt="SOJU" width={44} height={44} className="rounded-xl object-cover" />
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-blue-50">
+              <Sparkles className="h-3.5 w-3.5" />
+              Akun Berhasil Dibuat
+            </span>
+            <p className="mt-4 text-[24px] font-bold leading-snug tracking-[-0.02em]">
+              Halo, {displayName}!
             </p>
-            <h1 className="text-[22px] font-normal leading-snug tracking-[-0.015em] text-[#111827]">
-              Selamat Datang di <span className="font-semibold text-[#1565F5]">SOJU FnB</span>
+            <h1 className="mt-1 text-[15px] font-medium text-blue-100">
+              Selamat Datang di <span className="font-bold text-white">SOJU FnB</span>
             </h1>
           </div>
 
-          <div className="w-full pt-10">
+          <div className="w-full space-y-5 px-7 py-7 text-center">
+            <p className="text-[13.5px] leading-relaxed text-slate-600">
+              Sekarang kamu bisa menikmati promo spesial, pantau pesanan secara langsung, dan pesan ulang menu favorit dengan satu sentuhan.
+            </p>
             <button
               type="button"
               onClick={() => setOnboardingStep("sent")}
               className="c-press inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,0.22)] transition-colors hover:bg-[#0B57D0]"
             >
-              Lanjutkan
+              Lanjutkan Verifikasi Email →
             </button>
           </div>
         </div>
@@ -194,17 +207,19 @@ function CustomerVerifyEmailContent() {
     }
 
     return (
-      <div className="c-rise mx-auto flex min-h-[68vh] w-full max-w-[440px] flex-col items-center justify-center rounded-3xl border border-[#E2E8F0] bg-white px-7 py-12 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
-        <div className="w-full space-y-6">
-          <div className="space-y-3">
-            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#111827]">
+      <div className="c-rise mx-auto flex min-h-[64vh] w-full max-w-[440px] flex-col items-center justify-center rounded-3xl border border-[#E2E8F0] bg-white px-7 py-10 text-center shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
+        <div className="w-full space-y-5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#1565F5]">
+            <MailCheck className="h-7 w-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em] text-[#111827]">
               Cek Email Kamu
             </h1>
-            <p className="mx-auto max-w-[330px] text-[14px] leading-relaxed text-[#64748B]">
+            <p className="mx-auto max-w-[330px] text-[13.5px] leading-relaxed text-[#64748B]">
               Kami telah mengirimkan tautan verifikasi ke{" "}
               <span className="font-semibold text-[#1E293B]">{displayEmail}</span>.
-              <br />
-              Klik tautan tersebut kapan saja untuk memverifikasi akunmu.
+              Periksa juga folder <strong>Spam</strong> atau <strong>Promosi</strong> jika belum masuk.
             </p>
           </div>
 
@@ -218,23 +233,20 @@ function CustomerVerifyEmailContent() {
             </p>
           )}
 
-          {resendError && (
-            <p
-              role="alert"
-              aria-live="polite"
-              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] leading-relaxed text-red-700"
-            >
-              {resendError}
-            </p>
-          )}
+          <FormErrorCard
+            title="Gagal mengirim ulang"
+            message={resendError}
+            onDismiss={() => setResendError("")}
+            className="text-left"
+          />
 
-          <div className="space-y-3 pt-4">
+          <div className="space-y-3 pt-2">
             <button
               type="button"
               onClick={() => router.replace(nextPath)}
               className="c-press inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,0.22)] transition-colors hover:bg-[#0B57D0]"
             >
-              Lanjutkan
+              Lanjut Belanja
             </button>
 
             {queryEmail && (
@@ -335,14 +347,11 @@ function CustomerVerifyEmailContent() {
       )}
 
       {verifyStatus === "error" && (
-        <div
-          role="alert"
-          aria-live="polite"
-          className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-[14px] leading-relaxed text-red-700"
-        >
-          <p className="font-semibold">Verifikasi email gagal</p>
-          <p className="mt-1">{verifyMessage}</p>
-        </div>
+        <FormErrorCard
+          title="Verifikasi email gagal"
+          message={verifyMessage}
+          className="mt-5"
+        />
       )}
 
       {(verifyStatus === "idle" || verifyStatus === "error") && (
@@ -387,7 +396,6 @@ function CustomerVerifyEmailContent() {
                   type="email"
                   inputMode="email"
                   autoComplete="email"
-                  required
                   disabled={resending}
                   value={email}
                   onChange={(event) => {
@@ -397,17 +405,8 @@ function CustomerVerifyEmailContent() {
                   placeholder="nama@email.com"
                   className="c-field h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-4 text-base text-[#111827] placeholder:text-[#94A3B8] outline-none focus:border-[#1565F5] disabled:opacity-60 sm:text-sm"
                 />
+                <FieldErrorCard message={resendError} />
               </div>
-
-              {resendError && (
-                <p
-                  role="alert"
-                  aria-live="polite"
-                  className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
-                >
-                  {resendError}
-                </p>
-              )}
 
               <button
                 type="submit"

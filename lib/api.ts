@@ -1,4 +1,5 @@
 import { getDemoExportRows, getDemoFreeTable, handleDemoPreviewRequest, isDemoPreviewSession } from './demo-preview';
+import { ApiError } from './errorHumanizer';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
 const ADMIN_SESSION_HINT_KEY = 'soju_admin_signed_in';
 
@@ -78,8 +79,8 @@ async function apiRequest<T>(
       window.location.href = '/login';
       return new Promise<never>(() => {});
     }
-    const error = await response.json().catch(() => ({ message: 'An error occurred' }));
-    throw new Error(error.message || `HTTP error! status: ${response.status}`);
+    const error = await response.json().catch(() => ({ message: 'Terjadi kesalahan pada server.' }));
+    throw new ApiError(error.message || `Permintaan gagal (${response.status})`, response.status);
   }
 
   return response.json();
@@ -125,12 +126,7 @@ export const authApi = {
     if (response.success && response.data) {
       if (response.data.portal === 'ADMIN') {
         setAdminSessionHint(true);
-        if (typeof window !== 'undefined') {
-          window.localStorage.removeItem('soju_customer_signed_in');
-          window.localStorage.removeItem('customer_auth_token');
-        }
       } else {
-        setAdminSessionHint(false);
         if (typeof window !== 'undefined') {
           window.localStorage.setItem('soju_customer_signed_in', '1');
         }
@@ -900,8 +896,15 @@ export const aiApi = {
 };
 
 export const customerOrdersApi = {
-  getAll: () => apiRequest<{ success: boolean; data: any[] }>('/customer-orders'),
-  updateStatus: (id: number, status: string) => apiRequest<{ success: boolean; data: any }>(`/customer-orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  getAll: (options?: { sync?: boolean }) =>
+    apiRequest<{ success: boolean; data: any[] }>(
+      options?.sync ? '/customer-orders?sync=1' : '/customer-orders'
+    ),
+  updateStatus: (id: number, status: string) =>
+    apiRequest<{ success: boolean; data: any }>(`/customer-orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
 };
 
 // CMS API (Admin - full CRUD)
@@ -975,30 +978,22 @@ export function getImageUrl(path?: string | null): string {
 
 export type CrmCampaignSegment =
   | 'SEMUA_BERIZIN'
-  | 'BELUM_PERNAH_MEMESAN'
-  | 'TIDAK_MEMESAN_LAGI'
-  | 'PELANGGAN_SETIA'
-  | 'LANGGANAN_RUTIN'
-  | 'BY_TAG';
+  | 'PELANGGAN_AKTIF'
+  | 'PERLU_FOLLOW_UP';
 
-export type CrmCampaignChannel = 'EMAIL' | 'PUSH' | 'EMAIL_DAN_PUSH';
+export type CrmCampaignChannel = 'EMAIL' | 'PUSH' | 'EMAIL_DAN_PUSH' | 'WHATSAPP';
 export type CrmCampaignStatus = 'DRAF' | 'MENGIRIM' | 'TERKIRIM' | 'SEBAGIAN_GAGAL' | 'GAGAL';
-export type CustomerSegmentCode = 'SETIA' | 'RUTIN' | 'BARU' | 'LAMA_TIDAK_ORDER' | 'PROSPEK';
-export type ComplaintStatus = 'BARU' | 'DIPROSES' | 'SELESAI';
+export type CustomerSegmentCode = 'AKTIF' | 'PERLU_FOLLOW_UP';
 
 export interface AdminCustomerSummary {
   total: number;
   aktif: number;
   nonaktif: number;
   promosiDiizinkan: number;
-  setia?: number;
-  rutin?: number;
-  lamaTidakOrder?: number;
-  baru?: number;
-  prospek?: number;
+  pelangganAktif?: number;
+  perluFollowUp?: number;
   repeatRatePct?: number;
   omzetPelanggan?: number;
-  komplainTerbuka?: number;
 }
 
 export interface AdminCustomerItem {
@@ -1060,23 +1055,6 @@ export interface CrmCampaignLogItem {
   errorPesan: string | null;
   dikirimPada: string;
   pelanggan: { id: number; nama: string; email: string };
-}
-
-export interface CustomerComplaintItem {
-  id: number;
-  kode: string;
-  pelangganId: number;
-  pesananId: number | null;
-  judul: string;
-  deskripsi: string;
-  status: ComplaintStatus;
-  tanggapanAdmin: string | null;
-  dibuatPada: string;
-  diubahPada: string;
-  diselesaikanPada: string | null;
-  pelanggan?: { id: number; nama: string; email: string; noTelepon: string };
-  pesanan?: { id: number; kode: string; total?: number | string; status?: string } | null;
-  penangan?: { id: number; nama: string } | null;
 }
 
 export const customersAdminApi = {
@@ -1165,18 +1143,22 @@ export const customersAdminApi = {
   },
 };
 
+export interface WhatsappQueueItem {
+  pelangganId: number;
+  nama: string;
+  noTelepon: string;
+  waPhone: string | null;
+  menuFavorit: string | null;
+  message: string;
+  waUrl: string;
+}
+
 export const customerCampaignsApi = {
   getAll: () =>
     apiRequest<{ success: boolean; data: CrmCampaignItem[] }>('/customer-campaigns'),
 
-  preview: (segmen: CrmCampaignSegment, hariTidakMemesan?: number, filterTag?: string) => {
+  preview: (segmen: CrmCampaignSegment) => {
     const query = new URLSearchParams({ segmen });
-    if (segmen === 'TIDAK_MEMESAN_LAGI' && hariTidakMemesan) {
-      query.set('hariTidakMemesan', String(hariTidakMemesan));
-    }
-    if (segmen === 'BY_TAG' && filterTag?.trim()) {
-      query.set('filterTag', filterTag.trim());
-    }
     return apiRequest<{
       success: boolean;
       data: {
@@ -1186,6 +1168,16 @@ export const customerCampaignsApi = {
       };
     }>(`/customer-campaigns/preview?${query.toString()}`);
   },
+
+  getWhatsappQueue: (id: number) =>
+    apiRequest<{
+      success: boolean;
+      data: {
+        campaign: { id: number; judul: string; segmen: CrmCampaignSegment; channel: CrmCampaignChannel };
+        total: number;
+        queue: WhatsappQueueItem[];
+      };
+    }>(`/customer-campaigns/${id}/whatsapp-queue`),
 
   create: (payload: {
     judul: string;
@@ -1255,45 +1247,6 @@ export const customerCampaignsApi = {
     ),
 };
 
-export const complaintsApi = {
-  getAll: (params?: { status?: string; q?: string }) => {
-    const query = new URLSearchParams();
-    if (params?.status && params.status !== 'SEMUA') query.set('status', params.status);
-    if (params?.q?.trim()) query.set('q', params.q.trim());
-    const qs = query.toString();
-    return apiRequest<{
-      success: boolean;
-      data: {
-        complaints: CustomerComplaintItem[];
-        counts: { baru: number; diproses: number; selesai: number; total: number };
-      };
-    }>(qs ? `/complaints?${qs}` : '/complaints');
-  },
-
-  create: (payload: {
-    pelangganId: number;
-    pesananId?: number | null;
-    judul: string;
-    deskripsi: string;
-  }) =>
-    apiRequest<{ success: boolean; data: CustomerComplaintItem; message?: string }>(
-      '/complaints',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
-
-  update: (id: number, payload: { status?: ComplaintStatus; tanggapanAdmin?: string }) =>
-    apiRequest<{ success: boolean; data: CustomerComplaintItem; message?: string }>(
-      `/complaints/${id}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      }
-    ),
-};
-
 export interface NotificationItem {
   id: number;
   targetType: 'ADMIN' | 'CUSTOMER';
@@ -1352,13 +1305,8 @@ export interface ProductVariantItem {
   id: number;
   produkId: number;
   namaVarian: string;
-  sku?: string | null;
   harga: number;
   hargaMinimum: number;
-  stok: number;
-  stokMinimum: number;
-  beratGram?: number | null;
-  expiredPada?: string | null;
   aktif: boolean;
 }
 
@@ -1370,13 +1318,8 @@ export const productVariantsApi = {
     productId: number,
     payload: {
       namaVarian: string;
-      sku?: string | null;
       harga: number;
       hargaMinimum: number;
-      stok?: number;
-      stokMinimum?: number;
-      beratGram?: number | null;
-      expiredPada?: string | null;
       aktif?: boolean;
     }
   ) =>
@@ -1394,19 +1337,6 @@ export const productVariantsApi = {
       }
     ),
 
-  adjustStock: (
-    productId: number,
-    variantId: number,
-    payload: { stok?: number; delta?: number; expiredPada?: string | null }
-  ) =>
-    apiRequest<{ success: boolean; data: ProductVariantItem }>(
-      `/products/${productId}/variants/${variantId}/stock`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      }
-    ),
-
   delete: (productId: number, variantId: number) =>
     apiRequest<{ success: boolean; data: { message: string } }>(
       `/products/${productId}/variants/${variantId}`,
@@ -1416,7 +1346,7 @@ export const productVariantsApi = {
     ),
 };
 
-export type PromoRuleType = 'PROMO_PUBLIK' | 'FLASH_SALE' | 'GROSIR' | 'MEMBER';
+export type PromoRuleType = 'PROMO_PUBLIK' | 'FLASH_SALE' | 'GROSIR';
 export type PromoDiscountKind = 'NOMINAL' | 'PERSEN';
 
 export interface PromoRuleItem {
@@ -1585,7 +1515,6 @@ export const api = {
   customerOrders: customerOrdersApi,
   customersAdmin: customersAdminApi,
   customerCampaigns: customerCampaignsApi,
-  complaints: complaintsApi,
   notifications: notificationsApi,
   freeTables: freeTablesApi,
   cms: cmsApi,

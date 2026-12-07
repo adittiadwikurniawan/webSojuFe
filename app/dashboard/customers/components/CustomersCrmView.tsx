@@ -8,18 +8,16 @@ import {
   type AdminCustomerSummary,
   type CrmCampaignItem,
 } from "@/lib/api";
+import { humanizeApiError } from "@/lib/errorHumanizer";
 import { useToast } from "@/components/feedback/ToastProvider";
+import { PageErrorCard } from "@/components/ui/PageErrorCard";
 import { CustomerDetailDrawer } from "./CustomerDetailDrawer";
-import { ComplaintsTab } from "./ComplaintsTab";
 import { BroadcastTab } from "./BroadcastTab";
 
 const SEGMENT_CHIPS = [
   { id: "SEMUA", label: "Semua" },
-  { id: "SETIA", label: "Pelanggan Setia" },
-  { id: "RUTIN", label: "Langganan Rutin" },
-  { id: "BARU", label: "Pelanggan Baru" },
-  { id: "LAMA_TIDAK_ORDER", label: "Lama Tidak Order" },
-  { id: "PROSPEK", label: "Belum Pernah Order" },
+  { id: "AKTIF", label: "Pelanggan Aktif" },
+  { id: "PERLU_FOLLOW_UP", label: "Perlu Follow-Up" },
 ] as const;
 
 const money = (value: unknown) =>
@@ -31,25 +29,16 @@ export function CustomersCrmView() {
   const [roleChecked, setRoleChecked] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
-  const initialTab =
-    searchParams.get("tab") === "complaints"
-      ? "complaints"
-      : searchParams.get("tab") === "campaigns"
-        ? "campaigns"
-        : "customers";
-
-  const [activeTab, setActiveTab] = useState<"customers" | "complaints" | "campaigns">(
-    initialTab
-  );
+  const initialTab = searchParams.get("tab") === "campaigns" ? "campaigns" : "customers";
+  const [activeTab, setActiveTab] = useState<"customers" | "campaigns">(initialTab);
   const [summary, setSummary] = useState<AdminCustomerSummary>({
     total: 0,
     aktif: 0,
     nonaktif: 0,
     promosiDiizinkan: 0,
-    setia: 0,
-    lamaTidakOrder: 0,
+    pelangganAktif: 0,
+    perluFollowUp: 0,
     repeatRatePct: 0,
-    komplainTerbuka: 0,
   });
 
   const [customers, setCustomers] = useState<AdminCustomerItem[]>([]);
@@ -94,9 +83,7 @@ export function CustomersCrmView() {
         setCustomers(customersRes.data?.customers ?? []);
         setCampaigns(Array.isArray(campaignsRes.data) ? campaignsRes.data : []);
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Gagal memuat data Pelanggan & Promo."
-        );
+        setError(humanizeApiError(err, "Gagal memuat data Pelanggan & Broadcast."));
       } finally {
         setLoading(false);
       }
@@ -133,8 +120,8 @@ export function CustomersCrmView() {
       const res = await api.customersAdmin.getById(id);
       setDetailCustomer(res.data);
     } catch (err) {
-      toast.error("Gagal memuat profil pelanggan 360°", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+      toast.error("Gagal memuat profil pelanggan", {
+        description: humanizeApiError(err),
       });
     } finally {
       setLoadingDetail(false);
@@ -157,7 +144,7 @@ export function CustomersCrmView() {
       }
     } catch (err) {
       toast.error("Gagal mengubah status pelanggan", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+        description: humanizeApiError(err),
       });
     } finally {
       setTogglingId(null);
@@ -176,7 +163,7 @@ export function CustomersCrmView() {
       toast.success("File Excel (.xlsx) pelanggan berhasil diunduh");
     } catch (err) {
       toast.error("Gagal mengunduh Excel pelanggan", {
-        description: err instanceof Error ? err.message : "Terjadi kesalahan",
+        description: humanizeApiError(err),
       });
     } finally {
       setExporting(false);
@@ -189,12 +176,12 @@ export function CustomersCrmView() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#111827] sm:text-[30px]">
-            Pelanggan, Komplain &amp; Broadcast
+            Pelanggan &amp; Broadcast
           </h1>
           <p className="mt-1 text-[14px] text-slate-600">
             {isSuperAdmin
-              ? "Profil pelanggan 360°, tindak lanjut WhatsApp, penanganan komplain, ekspor Excel, dan broadcast promo nyata."
-              : "Pantau profil pelanggan 360°, catat tag & follow-up WhatsApp, dan tangani komplain pelanggan."}
+              ? "Pantau pelanggan aktif & perlu follow-up, kirim sapaan WhatsApp, ekspor Excel, dan kelola broadcast promo."
+              : "Pantau profil pelanggan, catat preferensi, dan lakukan sapaan WhatsApp langsung."}
           </p>
         </div>
 
@@ -222,30 +209,24 @@ export function CustomersCrmView() {
         </div>
       </div>
 
-      {/* Ringkasan KPI */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* Ringkasan KPI (4 Kartu Sederhana & Akurat) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: "Total Pelanggan", value: summary.total, accent: "text-[#111827]" },
           {
-            label: "Pelanggan Setia",
-            value: summary.setia ?? 0,
-            accent: "text-amber-700",
+            label: "Pelanggan Aktif (≤ 30 Hari)",
+            value: summary.pelangganAktif ?? 0,
+            accent: "text-emerald-700",
           },
           {
-            label: "Lama Tidak Order",
-            value: summary.lamaTidakOrder ?? 0,
-            accent: "text-orange-700",
+            label: "Perlu Follow-Up",
+            value: summary.perluFollowUp ?? 0,
+            accent: "text-amber-700",
           },
           {
             label: "Siap Terima Promo",
             value: summary.promosiDiizinkan,
             accent: "text-[#1565F5]",
-          },
-          {
-            label: "Komplain Terbuka",
-            value: summary.komplainTerbuka ?? 0,
-            accent:
-              (summary.komplainTerbuka ?? 0) > 0 ? "text-red-600" : "text-emerald-700",
           },
         ].map((card) => (
           <div
@@ -260,7 +241,7 @@ export function CustomersCrmView() {
         ))}
       </div>
 
-      {/* Underline Sub-Tabs */}
+      {/* 2 Sub-Tab Bersih */}
       <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
         <button
           type="button"
@@ -272,22 +253,6 @@ export function CustomersCrmView() {
           }`}
         >
           Daftar Pelanggan ({summary.total})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("complaints")}
-          className={`min-h-11 shrink-0 border-b-2 px-4 text-[14px] transition ${
-            activeTab === "complaints"
-              ? "border-[#1565F5] font-bold text-[#1E3A8A]"
-              : "border-transparent font-medium text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          Komplain Pelanggan
-          {(summary.komplainTerbuka ?? 0) > 0 && (
-            <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
-              {summary.komplainTerbuka}
-            </span>
-          )}
         </button>
         {isSuperAdmin && (
           <button
@@ -305,15 +270,16 @@ export function CustomersCrmView() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <PageErrorCard
+          title="Data pelanggan belum berhasil dimuat"
+          message={error}
+          onRetry={() => void loadAll()}
+        />
       )}
 
-      {/* TAB 1: PELANGGAN 360° */}
-      {activeTab === "customers" && (
+      {/* TAB 1: DAFTAR PELANGGAN */}
+      {activeTab === "customers" && !error && (
         <div className="space-y-4">
-          {/* Search + Status + Sort */}
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="search"
@@ -362,7 +328,7 @@ export function CustomersCrmView() {
             </button>
           </div>
 
-          {/* Filter Chip Segmen Otomatis */}
+          {/* 3 Pil Segmen Ringkas */}
           <div className="flex flex-wrap gap-2">
             {SEGMENT_CHIPS.map((chip) => {
               const active = segmentFilter === chip.id;
@@ -376,7 +342,7 @@ export function CustomersCrmView() {
                   }}
                   className={`min-h-10 rounded-full border px-4 text-[13px] font-bold transition ${
                     active
-                      ? "border-[#1E3A8A] bg-[#1E3A8A] text-white"
+                      ? "border-[#1565F5] bg-[#1565F5] text-white"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
@@ -386,10 +352,9 @@ export function CustomersCrmView() {
             })}
           </div>
 
-          {/* Daftar Pelanggan */}
           {loading ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-[14px] text-slate-500">
-              Memuat profil pelanggan 360°…
+              Memuat daftar pelanggan…
             </div>
           ) : customers.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
@@ -397,7 +362,7 @@ export function CustomersCrmView() {
                 Tidak ada pelanggan yang cocok
               </p>
               <p className="mt-1 text-[14px] text-slate-500">
-                Ubah kata kunci pencarian atau pilih segmen lainnya.
+                Ubah kata kunci pencarian atau pilih kategori lainnya.
               </p>
             </div>
           ) : (
@@ -407,6 +372,7 @@ export function CustomersCrmView() {
                   Array.isArray(c.menuFavorit) && c.menuFavorit.length > 0
                     ? c.menuFavorit.join(", ")
                     : "Belum ada menu favorit";
+                const isAktifSegment = c.segmen === "AKTIF";
                 return (
                   <article
                     key={c.id}
@@ -418,11 +384,14 @@ export function CustomersCrmView() {
                           <h3 className="truncate text-[16px] font-bold text-[#111827]">
                             {c.nama}
                           </h3>
-                          <span className="rounded-full bg-[#EEF4FF] px-2.5 py-0.5 text-[11.5px] font-bold text-[#1E3A8A]">
-                            {c.segmenLabel || "Pelanggan"}
-                          </span>
-                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-bold text-amber-800">
-                            {c.levelMember || "Bronze"}
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${
+                              isAktifSegment
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {c.segmenLabel || (isAktifSegment ? "Pelanggan Aktif" : "Perlu Follow-Up")}
                           </span>
                         </div>
                         <p className="mt-1 truncate text-[13px] text-slate-500">
@@ -440,7 +409,7 @@ export function CustomersCrmView() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F8FAFC] p-3 text-[12.5px]">
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F8FAFC] p-3 text-[12.5px]">
                       <div>
                         <span className="text-slate-500">Total Belanja</span>
                         <p className="font-extrabold tabular-nums text-[#1E3A8A]">
@@ -448,15 +417,9 @@ export function CustomersCrmView() {
                         </p>
                       </div>
                       <div>
-                        <span className="text-slate-500">Pesanan</span>
+                        <span className="text-slate-500">Jumlah Pesanan</span>
                         <p className="font-extrabold tabular-nums text-[#111827]">
                           {c._count?.pesanan ?? 0}×
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Poin</span>
-                        <p className="font-extrabold tabular-nums text-emerald-700">
-                          {c.poinEstimasi ?? 0} pt
                         </p>
                       </div>
                     </div>
@@ -489,7 +452,7 @@ export function CustomersCrmView() {
                         onClick={() => void handleOpenDetail(c.id)}
                         className="min-h-10 rounded-xl bg-[#EEF4FF] px-4 text-[13px] font-bold text-[#1E3A8A] transition hover:bg-[#DCE8FF]"
                       >
-                        Buka Profil 360° &amp; WA
+                        Buka Detail &amp; Sapa WA
                       </button>
                     </div>
                   </article>
@@ -500,15 +463,7 @@ export function CustomersCrmView() {
         </div>
       )}
 
-      {/* TAB 2: KOMPLAIN */}
-      {activeTab === "complaints" && (
-        <ComplaintsTab
-          customers={customers}
-          onCountChange={() => void loadAll()}
-        />
-      )}
-
-      {/* TAB 3: BROADCAST PROMO (SUPER_ADMIN) */}
+      {/* TAB 2: BROADCAST PROMO (SUPER_ADMIN) */}
       {activeTab === "campaigns" && isSuperAdmin && (
         <BroadcastTab
           campaigns={campaigns}
@@ -516,7 +471,7 @@ export function CustomersCrmView() {
         />
       )}
 
-      {/* Slide-Over Detail Pelanggan 360° */}
+      {/* Slide-Over Detail Pelanggan */}
       <CustomerDetailDrawer
         customer={detailCustomer}
         isSuperAdmin={isSuperAdmin}

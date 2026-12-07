@@ -8,7 +8,8 @@ import { Field } from "./Field";
 import { Modal } from "./Modal";
 import type { TambahTransaksiCtrl } from "./useTambahTransaksi";
 import type { Jenis } from "./types";
-import { StateBanner } from "@/components/feedback/StateBanner";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 
 type TambahTransaksiModalProps = { ctrl: TambahTransaksiCtrl; jenisList: Jenis[] };
 
@@ -76,7 +77,7 @@ export function TambahTransaksiModal({ ctrl: c, jenisList }: TambahTransaksiModa
           )}
           <div className="h-px w-full bg-line-soft" />
           <ColumnBuilder columns={c.newJenisColumns} onChange={c.setNewJenisColumns} />
-          {c.newJenisError && <StateBanner title="Jenis / tabel belum bisa dibuat" code="ERR-S222">{c.newJenisError}</StateBanner>}
+          {c.newJenisError && <FormErrorCard title="Jenis / tabel belum bisa dibuat" message={c.newJenisError} />}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -94,11 +95,21 @@ export function TambahTransaksiModal({ ctrl: c, jenisList }: TambahTransaksiModa
               { value: "__new__", label: "+ Tambahkan Jenis Transaksi Baru" },
             ]}
           />
-          <Field label="Nominal (Rp)" type="number" prefix="Rp" required error={errNominal} value={c.txForm.nominal} onChange={(v) => c.setTxForm((f) => ({ ...f, nominal: v }))} />
+          <div>
+            <label className="mb-1.5 block text-[13px] font-semibold text-ink">
+              Nominal <span className="text-red-500">*</span>
+            </label>
+            <RupiahInput
+              value={c.txForm.nominal}
+              placeholder="20.000"
+              error={errNominal}
+              onValueChange={(_, rawDigits) => c.setTxForm((f) => ({ ...f, nominal: rawDigits }))}
+            />
+          </div>
           {c.txColumns.map((col) => (
             <DynamicColumnField key={col.id} kolom={col} value={c.txCustomValues[String(col.id)] || ""} onChange={(v) => c.setTxCustomValues((prev) => ({ ...prev, [String(col.id)]: v }))} />
           ))}
-          {c.txError && !hasFieldError && <StateBanner title="Transaksi belum tersimpan" code="ERR-S201">{c.txError} Data Anda masih aman di layar.</StateBanner>}
+          {c.txError && !hasFieldError && <FormErrorCard title="Transaksi belum tersimpan" message={`${c.txError} Data Anda masih aman di layar.`} />}
         </div>
       )}
     </Modal>

@@ -1,56 +1,46 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { MailCheck } from "@/components/ui/Icons";
 import { authApi } from "@/lib/api";
+import { humanizeApiError } from "@/lib/errorHumanizer";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
 import { BrandPanel } from "../login/components/BrandPanel";
 import { LoginField } from "../login/components/LoginField";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TECHNICAL_ERROR_PATTERN =
-  /fetch|load failed|network|an error occurred|http error|smtp|gsmtp|badcredentials|invalid login|535-|eauth|resend|etimedout|econnrefused/i;
-const SMTP_ERROR_PATTERN =
-  /smtp|gsmtp|badcredentials|invalid login|535-|eauth|resend|etimedout|econnrefused/i;
 const GENERIC_CONFIRMATION =
-  "Jika email terdaftar dan aktif, tautan atur ulang kata sandi telah dikirim ke email Anda. Silakan periksa kotak masuk atau folder spam.";
-
-function resolveErrorMessage(cause: unknown, fallback: string): string {
-  if (cause instanceof TypeError) return fallback;
-  if (cause instanceof Error) {
-    const message = cause.message.trim();
-    if (SMTP_ERROR_PATTERN.test(message)) {
-      return "Layanan pengiriman email sedang mengalami gangguan sementara. Silakan coba beberapa saat lagi atau hubungi Super Admin SOJU.";
-    }
-    if (message && !TECHNICAL_ERROR_PATTERN.test(message)) {
-      return message;
-    }
-  }
-  return fallback;
-}
+  "Jika email terdaftar, tautan reset kata sandi telah dikirim. Silakan cek kotak masuk atau folder Spam/Promosi.";
 
 export default function UnifiedForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [submittedMessage, setSubmittedMessage] = useState("");
+  const [cooldown, setCooldown] = useState(0);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
-      setError("Masukkan alamat email yang valid.");
-      return;
-    }
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
+  const sendResetLink = async (targetEmail: string) => {
     setLoading(true);
     setError("");
+    setEmailError("");
     try {
-      const response = await authApi.unifiedForgotPassword(trimmedEmail);
+      const response = await authApi.unifiedForgotPassword(targetEmail);
       setSubmittedMessage(response.message || GENERIC_CONFIRMATION);
+      setCooldown(60);
     } catch (err: unknown) {
       setError(
-        resolveErrorMessage(
+        humanizeApiError(
           err,
           "Permintaan belum dapat diproses. Silakan coba lagi beberapa saat."
         )
@@ -58,6 +48,16 @@ export default function UnifiedForgotPasswordPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+      setEmailError("Format email tidak valid. Contoh: nama@email.com");
+      return;
+    }
+    await sendResetLink(trimmedEmail);
   };
 
   return (
@@ -108,62 +108,64 @@ export default function UnifiedForgotPasswordPage() {
               </div>
 
               {submittedMessage ? (
-                <div className="space-y-6 py-4 text-center">
-                  <div className="space-y-2.5" role="status" aria-live="polite">
-                    <h2 className="text-[24px] font-bold tracking-[-.02em] text-[#111827]">
+                <div className="space-y-5 py-2 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#1565F5]">
+                    <MailCheck className="h-7 w-7" />
+                  </div>
+                  <div className="space-y-2" role="status" aria-live="polite">
+                    <h2 className="text-[22px] font-bold tracking-[-.02em] text-[#111827]">
                       Cek Email Kamu
                     </h2>
-                    <p className="mx-auto max-w-[340px] text-[14px] leading-relaxed text-[#64748B]">
-                      Kami telah mengirimkan tautan pemulihan kata sandi ke{" "}
-                      <span className="font-semibold text-[#1E293B]">{email.trim()}</span>.
-                      Klik tautan tersebut untuk mengatur ulang kata sandi akun SOJU FnB kamu.
+                    <p className="mx-auto max-w-[340px] text-[13.5px] leading-relaxed text-[#64748B]">
+                      {submittedMessage}
+                    </p>
+                    <p className="rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[12px] text-slate-600">
+                      Belum menemukan email? Periksa juga folder <strong>Spam</strong> atau{" "}
+                      <strong>Promosi</strong> di akun{" "}
+                      <span className="font-semibold text-slate-800">{email.trim()}</span>.
                     </p>
                   </div>
 
-                  <div className="flex flex-col gap-3 pt-1">
+                  <FormErrorCard message={error} onDismiss={() => setError("")} />
+
+                  <div className="flex flex-col gap-2.5 pt-1">
                     <Link
                       href="/login"
                       className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#1565F5] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(21,101,245,.22)] transition-colors hover:bg-[#0B57D0]"
                     >
-                      Lanjutkan
+                      Kembali ke Masuk
                     </Link>
+                    <button
+                      type="button"
+                      disabled={loading || cooldown > 0}
+                      onClick={() => void sendResetLink(email.trim())}
+                      className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white px-4 text-[13.5px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {loading
+                        ? "Mengirim ulang…"
+                        : cooldown > 0
+                          ? `Kirim ulang tautan (${cooldown} dtk)`
+                          : "Kirim ulang tautan"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         setSubmittedMessage("");
                         setError("");
                       }}
-                      className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white px-4 text-[13.5px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC]"
+                      className="text-xs font-semibold text-slate-500 transition hover:text-slate-800"
                     >
-                      Kirim ulang ke email lain
+                      Gunakan email lain
                     </button>
                   </div>
                 </div>
               ) : (
                 <form className="space-y-5" onSubmit={handleSubmit} noValidate>
-                  {error && (
-                    <div
-                      role="alert"
-                      aria-live="polite"
-                      className="flex gap-3 rounded-xl border border-bad/15 bg-bad-tint px-4 py-3 text-[13px] leading-5 text-bad-text"
-                    >
-                      <svg
-                        className="mt-0.5 shrink-0"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M12 8v4m0 4h.01" />
-                      </svg>
-                      <span>{error}</span>
-                    </div>
-                  )}
+                  <FormErrorCard
+                    title="Gagal mengirim tautan"
+                    message={error}
+                    onDismiss={() => setError("")}
+                  />
 
                   <LoginField
                     id="email"
@@ -174,16 +176,18 @@ export default function UnifiedForgotPasswordPage() {
                     value={email}
                     onChange={(v) => {
                       setEmail(v);
+                      if (emailError) setEmailError("");
                       if (error) setError("");
                     }}
-                    invalid={!!error}
+                    invalid={Boolean(error || emailError)}
+                    error={emailError}
                     disabled={loading}
                     placeholder="nama@email.com"
                   />
 
                   <button
                     type="submit"
-                    disabled={loading || !email.trim()}
+                    disabled={loading}
                     className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0244FF] px-5 text-[14px] font-bold text-white shadow-[0_8px_18px_rgba(2,68,255,.22)] transition-colors hover:bg-[#00236F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0244FF] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {loading && (

@@ -24,7 +24,7 @@ export function LogTimeline({ loadError, loading, logs, expandedId, onToggle, on
         {loading ? (
           <StateBlock icon="clock" title="Memuat catatan audit..." />
         ) : logs.length === 0 ? (
-          <InlineState kind="tidak-ada-hasil" title="Tidak ada catatan audit" description="Coba ubah filter sheet / sumber, atau lakukan aksi apa pun di aplikasi Buku Dapur." />
+          <InlineState kind="tidak-ada-hasil" title="Tidak ada catatan audit" description="Coba ubah filter sheet / sumber, atau lakukan aksi apa pun di aplikasi SOJU FnB." />
         ) : (
           <div className="py-2">
             {logs.map((l) => (

@@ -43,8 +43,8 @@ const VALUES = [
   },
   {
     icon: SnowflakeIcon,
-    title: "Standar cold-chain",
-    text: "Diproses dan disimpan dengan standar rantai dingin -18°C untuk menjaga higienitas dan cita rasa.",
+    title: "Penyimpanan Beku Higienis (-18°C)",
+    text: "Diproses dan disimpan pada suhu beku terjaga -18°C untuk mempertahankan kesegaran, kebersihan, dan cita rasa.",
   },
   {
     icon: ShieldIcon,

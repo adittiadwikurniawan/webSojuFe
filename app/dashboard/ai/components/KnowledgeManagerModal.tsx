@@ -8,7 +8,7 @@ import {
   type AiSystemStatus,
   type AiTonePreset,
 } from "@/lib/api";
-import { StateBanner } from "@/components/feedback/StateBanner";
+import { FormErrorCard } from "@/components/ui/FormErrorCard";
 import { useToast } from "@/components/feedback/ToastProvider";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -152,7 +152,7 @@ export function KnowledgeManagerModal({
         customInstructions: customInstructions.trim(),
       });
       toast.success("Persona SOJU AI diperbarui", {
-        description: "Instruksi baru langsung aktif pada percakapan Gemini berikutnya.",
+        description: "Gaya bahasa baru langsung aktif pada percakapan berikutnya.",
       });
       await onChanged();
     } catch (err) {
@@ -194,8 +194,8 @@ export function KnowledgeManagerModal({
               </h2>
               <p className="text-[12.5px] text-body">
                 {aiStatus
-                  ? `Mesin aktif: ${aiStatus.provider.toUpperCase()} (${aiStatus.generationModel}) · ${aiStatus.documentsCount} dokumen · ${aiStatus.chunksCount} chunk`
-                  : "Atur materi pelatihan RAG dan gaya komunikasi Gemini untuk tim SOJU."}
+                  ? `${aiStatus.documentsCount} dokumen panduan & katalog SOJU aktif terhubung`
+                  : "Atur dokumen panduan operasional dan gaya bahasa Asisten SOJU."}
               </p>
             </div>
           </div>
@@ -239,6 +239,15 @@ export function KnowledgeManagerModal({
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
+                variant="outline"
+                icon="refresh"
+                disabled={isReindexing}
+                onClick={() => void onReindex().then(loadDocuments)}
+              >
+                {isReindexing ? "Menyegarkan..." : "Segarkan Pengetahuan"}
+              </Button>
+              <Button
+                size="sm"
                 variant="secondary"
                 icon="upload"
                 onClick={() => {
@@ -258,10 +267,9 @@ export function KnowledgeManagerModal({
               {aiStatus?.needsReindex && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[12.5px] text-[#92400e]">
                   <div>
-                    <p className="font-bold">Perlu Reindex Vektor Gemini</p>
+                    <p className="font-bold">Pengetahuan Asisten Perlu Disegarkan</p>
                     <p>
-                      Dimensi embedding saat ini ({aiStatus.detectedEmbeddingDim ?? 0}) belum
-                      sinkron dengan {aiStatus.embeddingModel} ({aiStatus.expectedEmbeddingDim}).
+                      Klik Segarkan Sekarang agar dokumen SOP dan katalog terbaru langsung terbaca oleh Asisten SOJU.
                     </p>
                   </div>
                   <Button
@@ -271,12 +279,18 @@ export function KnowledgeManagerModal({
                     disabled={isReindexing}
                     onClick={() => void onReindex().then(loadDocuments)}
                   >
-                    {isReindexing ? "Mengindeks..." : "Reindex Sekarang"}
+                    {isReindexing ? "Menyegarkan..." : "Segarkan Sekarang"}
                   </Button>
                 </div>
               )}
 
-              {docsError && <StateBanner title="Gagal memuat dokumen">{docsError}</StateBanner>}
+              {docsError && (
+                <FormErrorCard
+                  title="Gagal memuat dokumen"
+                  message={docsError}
+                  onDismiss={() => setDocsError("")}
+                />
+              )}
 
               {loadingDocs ? (
                 <div className="space-y-2.5">
@@ -286,8 +300,8 @@ export function KnowledgeManagerModal({
                 </div>
               ) : documents.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-line p-8 text-center text-[13px] text-body">
-                  Belum ada dokumen pengetahuan terindeks. Klik <strong>Tambah Dokumen</strong> atau
-                  jalankan <strong>Reindex Pengetahuan</strong>.
+                  Belum ada dokumen panduan tersimpan. Klik <strong>Tambah Dokumen</strong> atau{" "}
+                  <strong>Segarkan Pengetahuan</strong>.
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -308,9 +322,6 @@ export function KnowledgeManagerModal({
                             </span>
                             <span className="rounded-md bg-app px-2 py-0.5 text-[10.5px] font-bold text-body">
                               {doc.roleScope === "SUPER_ADMIN" ? "Super Admin" : "Semua Admin"}
-                            </span>
-                            <span className="text-[11px] font-semibold text-faint">
-                              {doc.chunkCount} chunk
                             </span>
                           </div>
                           <p className="truncate text-[14px] font-bold text-ink">{doc.title}</p>
@@ -337,9 +348,13 @@ export function KnowledgeManagerModal({
               )}
             </div>
           ) : (
-            <form onSubmit={handleSaveConfig} className="space-y-4">
+            <form onSubmit={handleSaveConfig} noValidate className="space-y-4">
               {configError && (
-                <StateBanner title="Konfigurasi belum tersimpan">{configError}</StateBanner>
+                <FormErrorCard
+                  title="Konfigurasi belum tersimpan"
+                  message={configError}
+                  onDismiss={() => setConfigError("")}
+                />
               )}
 
               {loadingConfig ? (
@@ -393,8 +408,7 @@ export function KnowledgeManagerModal({
                       className="w-full rounded-xl border border-line bg-field px-3.5 py-2.5 text-[14px] leading-relaxed text-ink outline-none transition focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15"
                     />
                     <p className="mt-1 text-[11.5px] text-faint">
-                      Aturan keamanan anti-halusinasi, sitasi wajib, dan proteksi PII tetap dijaga
-                      otomatis oleh sistem. ({customInstructions.length}/1200 karakter)
+                      Keamanan data serta kepatuhan jawaban berbasis dokumen resmi SOJU tetap dijaga otomatis oleh sistem. ({customInstructions.length}/1200 karakter)
                     </p>
                   </div>
 
