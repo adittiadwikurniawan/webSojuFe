@@ -4,10 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CheckCircle2, ShoppingBag } from "@/components/ui/Icons";
-import type { NotificationItem } from "@/lib/api";
+import { api, type NotificationItem } from "@/lib/api";
+import { customerApi } from "@/lib/customerApi";
 import {
   enableWebPush,
   getNotificationPermission,
+  showOsNotification,
+  syncWebPushIfGranted,
+  type PushPermissionState,
 } from "@/lib/pushNotifications";
 import { useDismiss } from "@/components/topbar/useDismiss";
 import { useNotificationStream, type NotificationMode } from "./useNotificationStream";
@@ -79,10 +83,10 @@ export function NotificationBellMenu({
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [onlyUnread, setOnlyUnread] = useState(false);
-  const [pushPermission, setPushPermission] = useState<
-    NotificationPermission | "unsupported"
-  >("unsupported");
+  const [pushPermission, setPushPermission] = useState<PushPermissionState>("unsupported");
   const [enablingPush, setEnablingPush] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+  const [pushNotice, setPushNotice] = useState<{ type: "ok" | "warn"; text: string } | null>(null);
   const [promptVisible, setPromptVisible] = useState(false);
 
   const { items, unread, loading, toasts, dismissToast, refresh, markRead, markAllRead } =
@@ -94,15 +98,22 @@ export function NotificationBellMenu({
   useEffect(() => {
     const perm = getNotificationPermission();
     setPushPermission(perm);
+
+    if (perm === "granted") {
+      // Pastikan langganan Web Push tersinkron ke DB backend untuk akun aktif
+      void syncWebPushIfGranted(mode);
+      return;
+    }
+
     if (perm === "default" && typeof window !== "undefined") {
       const last = Number(window.localStorage.getItem(PUSH_DISMISS_KEY) || "0");
       const sevenDays = 7 * 86_400_000;
       if (!last || Date.now() - last > sevenDays) {
-        const timer = window.setTimeout(() => setPromptVisible(true), 2500);
+        const timer = window.setTimeout(() => setPromptVisible(true), 2000);
         return () => window.clearTimeout(timer);
       }
     }
-  }, []);
+  }, [mode]);
 
   const shown = useMemo(
     () => (onlyUnread ? items.filter((n) => !n.dibacaPada) : items),
@@ -132,12 +143,72 @@ export function NotificationBellMenu({
 
   const handleEnablePush = async () => {
     setEnablingPush(true);
+    setPushNotice(null);
     try {
       const res = await enableWebPush(mode);
       setPushPermission(res.status);
       setPromptVisible(false);
+      if (res.status === "granted") {
+        await showOsNotification(
+          "Notifikasi SOJU Aktif!",
+          res.pushRegistered
+            ? "Push notifikasi browser & pembaruan pesanan kini aktif otomatis."
+            : "Notifikasi browser aktif untuk tab SOJU."
+        );
+        setPushNotice({
+          type: "ok",
+          text: res.pushRegistered
+            ? "Push notifikasi aktif penuh di browser ini."
+            : res.reason || "Notifikasi browser aktif.",
+        });
+      } else {
+        setPushNotice({
+          type: "warn",
+          text: res.reason || "Izin notifikasi belum aktif.",
+        });
+      }
     } finally {
       setEnablingPush(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setTestingPush(true);
+    setPushNotice(null);
+    try {
+      const notifClient = mode === "admin" ? api.notifications : customerApi.notifications;
+      // Pastikan subscription tersimpan dulu bila sudah granted
+      if (pushPermission === "granted") {
+        await syncWebPushIfGranted(mode);
+      }
+      const res = await notifClient.testPush();
+      await refresh(true);
+
+      const webPushSucceeded = res?.data?.webPush?.succeeded ?? 0;
+      if (pushPermission === "granted" && webPushSucceeded === 0) {
+        // Pastikan OS notification tetap langsung muncul walau Web Push VAPID sedang lokal/tanpa SW
+        await showOsNotification(
+          "Notifikasi SOJU Aktif!",
+          mode === "admin"
+            ? "Notifikasi pesanan masuk & pembayaran pelanggan siap digunakan."
+            : "Notifikasi status pesanan & promo SOJU siap digunakan."
+        );
+      }
+
+      setPushNotice({
+        type: "ok",
+        text:
+          webPushSucceeded > 0
+            ? `Tes push berhasil terkirim (${webPushSucceeded} perangkat).`
+            : "Tes notifikasi terkirim! Jika banner OS belum muncul, cek izin notifikasi browser di pengaturan OS.",
+      });
+    } catch {
+      setPushNotice({
+        type: "warn",
+        text: "Gagal mengirim tes notifikasi. Pastikan koneksi ke server aktif.",
+      });
+    } finally {
+      setTestingPush(false);
     }
   };
 
@@ -205,7 +276,7 @@ export function NotificationBellMenu({
           onClick={() => {
             const next = !open;
             setOpen(next);
-            if (next) void refresh();
+            if (next) void refresh(false);
           }}
           aria-label={unread ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"}
           aria-expanded={open}
@@ -236,7 +307,7 @@ export function NotificationBellMenu({
             {pushPermission === "default" && (
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-[#F2F6FF] px-4 py-2.5">
                 <p className="text-[12.5px] font-medium leading-snug text-[#1E3A8A]">
-                  Aktifkan notifikasi browser agar langsung tahu update pesanan.
+                  Aktifkan push notifikasi agar langsung tahu update pesanan.
                 </p>
                 <button
                   type="button"
@@ -246,6 +317,48 @@ export function NotificationBellMenu({
                 >
                   {enablingPush ? "..." : "Aktifkan"}
                 </button>
+              </div>
+            )}
+
+            {pushPermission === "granted" && (
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-emerald-50/70 px-4 py-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Push notifikasi aktif
+                </span>
+                <button
+                  type="button"
+                  disabled={testingPush}
+                  onClick={() => void handleTestPush()}
+                  className="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11.5px] font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  {testingPush ? "Mengirim..." : "Tes Push"}
+                </button>
+              </div>
+            )}
+
+            {pushPermission === "denied" && (
+              <div className="border-b border-amber-100 bg-amber-50 px-4 py-2.5 text-[12px] leading-snug text-amber-900">
+                Notifikasi diblokir browser. Klik ikon gembok di bilah alamat lalu pilih <strong>Izinkan Notifikasi</strong>.
+              </div>
+            )}
+
+            {pushPermission === "insecure" && (
+              <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] leading-snug text-slate-600">
+                Push OS butuh <code className="font-mono font-semibold">localhost</code> atau HTTPS. Notifikasi in-app tetap aktif.
+              </div>
+            )}
+
+            {pushNotice && (
+              <div
+                className={
+                  "border-b px-4 py-2 text-[12px] font-medium " +
+                  (pushNotice.type === "ok"
+                    ? "border-emerald-100 bg-emerald-50 text-emerald-800"
+                    : "border-amber-100 bg-amber-50 text-amber-900")
+                }
+              >
+                {pushNotice.text}
               </div>
             )}
 

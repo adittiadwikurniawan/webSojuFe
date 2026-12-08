@@ -1299,6 +1299,19 @@ export const notificationsApi = {
     apiRequest<{ success: boolean; data: { updatedCount: number } }>('/notifications/read-all', {
       method: 'PATCH',
     }),
+
+  testPush: () =>
+    apiRequest<{
+      success: boolean;
+      data?: {
+        notification: NotificationItem;
+        sseClients: number;
+        webPush: { configured: boolean; attempted: number; succeeded: number; errors: string[] };
+      };
+      message?: string;
+    }>('/notifications/test-push', {
+      method: 'POST',
+    }),
 };
 
 export interface ProductVariantItem {

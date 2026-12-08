@@ -349,5 +349,17 @@ export const customerApi = {
       request<{ success: boolean; data: { updatedCount: number } }>("/notifications/read-all", {
         method: "PATCH",
       }),
+    testPush: () =>
+      request<{
+        success: boolean;
+        data?: {
+          notification: any;
+          sseClients: number;
+          webPush: { configured: boolean; attempted: number; succeeded: number; errors: string[] };
+        };
+        message?: string;
+      }>("/notifications/test-push", {
+        method: "POST",
+      }),
   },
 };

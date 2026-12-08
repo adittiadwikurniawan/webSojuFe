@@ -5,6 +5,7 @@ import { api, type NotificationItem } from "@/lib/api";
 import { customerApi } from "@/lib/customerApi";
 import { isDemoPreviewSession } from "@/lib/demo-preview";
 import { isAuthOrRateLimitError } from "@/lib/errorHumanizer";
+import { showOsNotification } from "@/lib/pushNotifications";
 
 export type NotificationMode = "admin" | "customer";
 
@@ -13,6 +14,9 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
   const [loading, setLoading] = useState(false);
   const [toasts, setToasts] = useState<NotificationItem[]>([]);
   const stoppedRef = useRef(false);
+  const primedRef = useRef(false);
+  const seenIdsRef = useRef<Set<number>>(new Set());
+  const sseConnectedRef = useRef(false);
 
   const client = mode === "admin" ? api.notifications : customerApi.notifications;
 
@@ -20,81 +24,160 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (!enabled || isDemoPreviewSession() || stoppedRef.current) return;
-    setLoading(true);
-    try {
-      const res = await client.getAll({ limit: 40 });
-      if (res.success && Array.isArray(res.data?.notifications)) {
-        setItems(res.data.notifications);
-      }
-    } catch (err) {
-      if (isAuthOrRateLimitError(err)) {
-        stoppedRef.current = true;
-      }
-    } finally {
-      setLoading(false);
+  const announceIncoming = useCallback((incoming: NotificationItem, fireOsPush = true) => {
+    setToasts((prev) => {
+      if (prev.some((t) => t.id === incoming.id)) return prev;
+      return [incoming, ...prev].slice(0, 3);
+    });
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== incoming.id));
+      }, 6500);
     }
-  }, [client, enabled]);
+    if (fireOsPush) {
+      void showOsNotification(
+        incoming.judul,
+        incoming.pesan,
+        incoming.actionUrl,
+        `soju-notif-${incoming.id}`
+      );
+    }
+  }, []);
+
+  const refresh = useCallback(
+    async (silent = false) => {
+      if (!enabled || isDemoPreviewSession() || stoppedRef.current) return;
+      if (!silent) setLoading(true);
+      try {
+        const res = await client.getAll({ limit: 40 });
+        if (res.success && Array.isArray(res.data?.notifications)) {
+          const list = res.data.notifications;
+          if (!primedRef.current) {
+            for (const n of list) seenIdsRef.current.add(n.id);
+            primedRef.current = true;
+          } else {
+            for (const n of list) {
+              if (!seenIdsRef.current.has(n.id)) {
+                seenIdsRef.current.add(n.id);
+                if (!n.dibacaPada) {
+                  announceIncoming(n, true);
+                }
+              }
+            }
+          }
+          setItems(list);
+        }
+      } catch (err) {
+        if (isAuthOrRateLimitError(err)) {
+          stoppedRef.current = true;
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [announceIncoming, client, enabled]
+  );
 
   useEffect(() => {
     stoppedRef.current = false;
+    primedRef.current = false;
+    seenIdsRef.current.clear();
+    sseConnectedRef.current = false;
+
     if (!enabled) {
       setItems([]);
       return;
     }
 
-    void refresh();
+    let disposed = false;
+    let source: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let reconnectAttempt = 0;
 
-    if (
-      isDemoPreviewSession() ||
-      typeof window === "undefined" ||
-      typeof EventSource === "undefined"
-    ) {
-      return;
-    }
+    const connectSse = () => {
+      if (
+        disposed ||
+        stoppedRef.current ||
+        isDemoPreviewSession() ||
+        typeof window === "undefined" ||
+        typeof EventSource === "undefined"
+      ) {
+        return;
+      }
 
-    const source = new EventSource(client.streamUrl, { withCredentials: true });
-    source.addEventListener("notification", (event) => {
-      try {
-        const incoming = JSON.parse((event as MessageEvent).data) as NotificationItem;
-        if (!incoming?.id) return;
-        setItems((prev) => {
-          if (prev.some((n) => n.id === incoming.id)) return prev;
-          return [incoming, ...prev].slice(0, 50);
-        });
-        setToasts((prev) => {
-          if (prev.some((t) => t.id === incoming.id)) return prev;
-          return [incoming, ...prev].slice(0, 3);
-        });
-        window.setTimeout(() => {
-          setToasts((prev) => prev.filter((t) => t.id !== incoming.id));
-        }, 6000);
+      source?.close();
+      source = new EventSource(client.streamUrl, { withCredentials: true });
 
-        if ("Notification" in window && Notification.permission === "granted") {
-          try {
-            new Notification(incoming.judul, {
-              body: incoming.pesan,
-              icon: "/soju.png",
-            });
-          } catch {
-            // Browser mobile/Safari tertentu butuh SW untuk Notification
+      source.addEventListener("connected", () => {
+        sseConnectedRef.current = true;
+        reconnectAttempt = 0;
+      });
+
+      source.addEventListener("notification", (event) => {
+        try {
+          const incoming = JSON.parse((event as MessageEvent).data) as NotificationItem;
+          if (!incoming?.id) return;
+          const isNew = !seenIdsRef.current.has(incoming.id);
+          seenIdsRef.current.add(incoming.id);
+          setItems((prev) => {
+            if (prev.some((n) => n.id === incoming.id)) return prev;
+            return [incoming, ...prev].slice(0, 50);
+          });
+          if (isNew) {
+            announceIncoming(incoming, true);
           }
+        } catch {
+          // Abaikan event non-JSON
         }
-      } catch {
-        // Abaikan event non-JSON
+      });
+
+      source.onerror = () => {
+        sseConnectedRef.current = false;
+        source?.close();
+        source = null;
+        if (disposed || stoppedRef.current) return;
+        // Reconnect terbatas (3x) dengan backoff, sementara polling fallback tetap berjalan
+        if (reconnectAttempt < 3) {
+          const delayMs = 3000 * Math.pow(2, reconnectAttempt);
+          reconnectAttempt += 1;
+          reconnectTimer = window.setTimeout(() => {
+            void refresh(true).then(() => {
+              if (!disposed && !stoppedRef.current) connectSse();
+            });
+          }, delayMs);
+        }
+      };
+    };
+
+    // Muat awal (sekaligus refresh token cookie bila perlu), lalu buka SSE
+    void refresh(false).then(() => {
+      if (!disposed && !stoppedRef.current) {
+        connectSse();
       }
     });
 
-    source.onerror = () => {
-      // Hentikan loop reconnect tak terbatas bila 401/403 atau koneksi terputus permanen
-      source.close();
+    // Polling pengaman ringan: 6 dtk saat SSE putus, 20 dtk saat SSE aktif
+    const pollInterval = window.setInterval(() => {
+      if (disposed || stoppedRef.current || document.visibilityState === "hidden") return;
+      void refresh(true);
+    }, 8000);
+
+    const onFocus = () => {
+      if (!disposed && !stoppedRef.current) {
+        void refresh(true);
+      }
     };
+    window.addEventListener("focus", onFocus);
 
     return () => {
-      source.close();
+      disposed = true;
+      sseConnectedRef.current = false;
+      source?.close();
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      window.clearInterval(pollInterval);
+      window.removeEventListener("focus", onFocus);
     };
-  }, [client.streamUrl, enabled, refresh]);
+  }, [announceIncoming, client.streamUrl, enabled, refresh]);
 
   const unread = useMemo(() => items.filter((n) => !n.dibacaPada).length, [items]);
 
@@ -122,5 +205,6 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
     refresh,
     markRead,
     markAllRead,
+    announceIncoming,
   };
 }

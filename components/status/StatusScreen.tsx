@@ -44,13 +44,47 @@ export function StatusScreen({ kind, onRetry, incidentId }: StatusScreenProps) {
   );
 
   return (
-    <div className={"relative flex min-h-screen flex-col overflow-hidden " + p.bg} style={{ fontFamily: "var(--font-plus-jakarta), system-ui, sans-serif" }}>
-      <span aria-hidden="true" className="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 select-none text-[320px] font-black leading-none tracking-[-.05em] text-black/[.035]">SOJU</span>
+    <div
+      className={"relative flex min-h-screen flex-col overflow-hidden " + p.bg}
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        background: "#F7F8FA",
+        color: "#111827",
+        fontFamily: "var(--font-plus-jakarta), system-ui, -apple-system, sans-serif",
+      }}
+    >
       <StatusHeader />
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-6 py-6 sm:px-10">
+      <main
+        className="relative z-10 flex flex-1 items-center justify-center px-6 py-8 sm:px-10"
+        style={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "32px 24px",
+        }}
+      >
         {p.layout === "center" ? (
-          <div className="flex flex-col items-center gap-5 text-center">
+          <div
+            className="flex w-full max-w-[600px] flex-col items-center gap-5 rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-card"
+            style={{
+              width: "100%",
+              maxWidth: "600px",
+              background: "#FFFFFF",
+              borderRadius: "24px",
+              border: "1px solid #E2E8F0",
+              padding: "32px 28px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "18px",
+              textAlign: "center",
+              boxShadow: "0 12px 32px -12px rgba(30, 58, 138, 0.12)",
+            }}
+          >
             {chip}
             {title}
             {mascot}
