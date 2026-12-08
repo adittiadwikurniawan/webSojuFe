@@ -232,7 +232,8 @@ export default function CustomerPaymentVerificationPage() {
     };
   }, [isPending, order?.id, verifyWithMidtrans]);
 
-  // Polling backup tiap 5 detik (berhenti otomatis jika 401/403/429 atau sudah lunas)
+  // Polling cepat tiap 2,5 detik + cek langsung 1x saat halaman pending terbuka
+  // (berhenti otomatis jika 401/403/429 atau sudah lunas)
   useEffect(() => {
     if (!isPending || !order?.id) return;
     const targetId = order.id;
@@ -247,9 +248,12 @@ export default function CustomerPaymentVerificationPage() {
       }
     };
 
+    // Segera verifikasi 1x saat tiba di halaman pembayaran (mis. setelah redirect dari Midtrans)
+    void tick();
+
     const interval = window.setInterval(() => {
       void tick();
-    }, 5000);
+    }, 2500);
 
     const onVisible = () => {
       if (document.visibilityState === "visible" && !pollingStoppedRef.current) {

@@ -312,3 +312,27 @@ table, th, td {
   .c-rise, .c-backdrop-in, .c-backdrop-out, .c-sheet-in, .c-sheet-out, .c-skeleton { animation: none !important; }
   .customer-root .c-hero-slide { transform: none !important; transition: opacity 200ms linear !important; }
 }
+
+/* ═══ SOJU v3.3 Micro-Interaction Polish (ringan, prefers-reduced-motion safe) ═══ */
+@keyframes soju-badge-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.soju-shimmer-badge {
+  background-image: linear-gradient(
+    110deg,
+    #ef4444 35%,
+    #f97316 50%,
+    #ef4444 65%
+  );
+  background-size: 220% 100%;
+  animation: soju-badge-shimmer 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soju-shimmer-badge {
+    animation: none;
+    background-image: none;
+  }
+}

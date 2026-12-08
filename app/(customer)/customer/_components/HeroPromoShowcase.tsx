@@ -10,7 +10,11 @@ import {
   Sparkles,
 } from "@/components/ui/Icons";
 import { ProductVisual } from "./ProductVisual";
-import type { PromoRuleItem } from "@/lib/api";
+import {
+  getImageUrl,
+  type HeroBannerSlideItem,
+  type PromoRuleItem,
+} from "@/lib/api";
 
 export interface HeroHeadlineContent {
   judul?: string | null;
@@ -40,6 +44,7 @@ export interface HeroProductItem {
 
 interface HeroPromoShowcaseProps {
   headline: HeroHeadlineContent | null;
+  heroBanners?: HeroBannerSlideItem[];
   products: HeroProductItem[];
   featuredProducts: HeroProductItem[];
   rules: PromoRuleItem[];
@@ -48,6 +53,7 @@ interface HeroPromoShowcaseProps {
 
 type HeroSlide =
   | { id: string; kind: "cms" }
+  | { id: string; kind: "photo_banner"; banner: HeroBannerSlideItem }
   | {
       id: string;
       kind: "flash_sale";
@@ -92,6 +98,7 @@ function formatCountdown(targetIso?: string | null, nowMs?: number): string | nu
 
 export function HeroPromoShowcase({
   headline,
+  heroBanners = [],
   products,
   featuredProducts,
   rules,
@@ -103,6 +110,15 @@ export function HeroPromoShowcase({
   const touchStartX = useRef<number | null>(null);
 
   const heroItem = featuredProducts[0] || products[0] || null;
+
+  // Foto banner slider kustom yang diunggah admin lewat CMS (aktif & punya imageUrl)
+  const activePhotoBanners = useMemo(
+    () =>
+      heroBanners
+        .filter((b) => b && b.aktif !== false && Boolean(b.imageUrl?.trim()))
+        .slice(0, 8),
+    [heroBanners]
+  );
 
   // Kumpulkan semua produk dengan promo FLASH_SALE yang masih aktif (belum kadaluwarsa)
   const activeFlashSales = useMemo(() => {
@@ -135,9 +151,16 @@ export function HeroPromoShowcase({
     return items.slice(0, MAX_FLASH_SALE_SLIDES);
   }, [products, rules, nowMs]);
 
-  // Gabungkan Slide CMS (selalu tampil) + Slide Flash Sale aktif (bila ada)
+  // Gabungkan: Slide CMS Utama + Foto Banner Kustom CMS + Slide Flash Sale Aktif
   const slides = useMemo<HeroSlide[]>(() => {
     const list: HeroSlide[] = [{ id: "cms-banner", kind: "cms" }];
+    for (const banner of activePhotoBanners) {
+      list.push({
+        id: `cms-photo-${banner.id}`,
+        kind: "photo_banner",
+        banner,
+      });
+    }
     for (const entry of activeFlashSales) {
       list.push({
         id: `flash-sale-${entry.product.id}`,
@@ -147,7 +170,7 @@ export function HeroPromoShowcase({
       });
     }
     return list;
-  }, [activeFlashSales]);
+  }, [activePhotoBanners, activeFlashSales]);
 
   const hasCarousel = slides.length > 1;
   const hasTimedFlashSale = useMemo(
@@ -155,14 +178,12 @@ export function HeroPromoShowcase({
     [activeFlashSales]
   );
 
-  // Timer countdown 1 detik hanya berjalan saat ada Flash Sale berbatas waktu
   useEffect(() => {
     if (!hasTimedFlashSale) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [hasTimedFlashSale]);
 
-  // Indeks aman tanpa setState sinkron di dalam useEffect
   const safeIndex = activeIndex >= slides.length ? 0 : activeIndex;
 
   const goToNext = useCallback(() => {
@@ -175,7 +196,6 @@ export function HeroPromoShowcase({
     );
   }, [slides.length]);
 
-  // Auto-slide setiap 5 detik saat ada >1 slide, jeda otomatis saat hover/fokus
   useEffect(() => {
     if (!hasCarousel || isPaused) return;
     const timer = window.setInterval(() => {
@@ -213,7 +233,7 @@ export function HeroPromoShowcase({
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/customer/menu"
-            className="c-press inline-flex h-12 items-center justify-center rounded-full bg-[#1565F5] px-7 text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#0B57D0]"
+            className="c-press inline-flex h-12 items-center justify-center rounded-full bg-[#1565F5] px-7 text-[15px] font-semibold text-white shadow-sm transition hover:bg-[#0B57D0] active:scale-[0.98]"
           >
             Lihat Semua Menu
           </Link>
@@ -221,7 +241,7 @@ export function HeroPromoShowcase({
             <button
               type="button"
               onClick={() => onSelectProduct(heroItem)}
-              className="c-press inline-flex h-12 items-center justify-center rounded-full border border-[#DAE2FD] bg-white px-6 text-[14.5px] font-semibold text-[#00236F] transition hover:bg-[#F5F8FF]"
+              className="c-press inline-flex h-12 items-center justify-center rounded-full border border-[#DAE2FD] bg-white px-6 text-[14.5px] font-semibold text-[#00236F] transition hover:bg-[#F5F8FF] active:scale-[0.98]"
             >
               Pesan {heroItem.namaBarang}
             </button>
@@ -258,6 +278,47 @@ export function HeroPromoShowcase({
     </div>
   );
 
+  const renderPhotoBannerSlide = (banner: HeroBannerSlideItem) => {
+    const hasCaption = Boolean(banner.judul?.trim() || banner.subJudul?.trim());
+    const resolvedSrc = getImageUrl(banner.imageUrl);
+    const targetHref = banner.ctaUrl?.trim() || "/customer/menu";
+
+    return (
+      <div className="relative h-full min-h-[290px] overflow-hidden rounded-[28px] border border-[#E2E7FF] bg-[#001B54] shadow-[0_18px_42px_-18px_rgba(0,35,111,0.34)] sm:min-h-[360px] lg:min-h-[390px]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={resolvedSrc}
+          alt={banner.judul || "Banner Promosi SOJU"}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        {hasCaption && (
+          <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#001645]/88 via-[#001645]/35 to-transparent p-6 text-white sm:p-8 lg:p-10">
+            <div className="max-w-2xl space-y-2">
+              {banner.judul?.trim() && (
+                <h2 className="text-[26px] font-extrabold leading-[1.12] tracking-[-0.025em] sm:text-[36px]">
+                  {banner.judul}
+                </h2>
+              )}
+              {banner.subJudul?.trim() && (
+                <p className="max-w-[54ch] text-[14.5px] leading-relaxed text-blue-100 sm:text-[15.5px]">
+                  {banner.subJudul}
+                </p>
+              )}
+              <div className="pt-2">
+                <Link
+                  href={targetHref}
+                  className="c-press inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-[14px] font-bold text-[#00236F] shadow-md transition hover:bg-blue-50 active:scale-[0.98]"
+                >
+                  {banner.ctaLabel?.trim() || "Lihat Menu"} →
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderFlashSaleSlide = (
     promoProduct: HeroProductItem,
     endIso: string | null
@@ -272,12 +333,12 @@ export function HeroPromoShowcase({
         <div className="grid h-full grid-cols-1 items-center gap-7 lg:grid-cols-12">
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
+              <span className="soju-shimmer-badge inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm">
                 <Flame className="h-3.5 w-3.5" />
                 {promo?.badgeLabel || "Flash Sale"}
               </span>
               {countdown && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white ring-1 ring-white/20 tabular-nums">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white ring-1 ring-white/20 tabular-nums backdrop-blur-xs">
                   <Clock className="h-3.5 w-3.5 text-[#82F5C1]" />
                   Berakhir dalam {countdown}
                 </span>
@@ -316,13 +377,13 @@ export function HeroPromoShowcase({
               <button
                 type="button"
                 onClick={() => onSelectProduct(promoProduct)}
-                className="c-press inline-flex h-12 items-center justify-center rounded-full bg-white px-7 text-[15px] font-bold text-[#00236F] shadow-md transition hover:bg-blue-50"
+                className="c-press inline-flex h-12 items-center justify-center rounded-full bg-white px-7 text-[15px] font-bold text-[#00236F] shadow-md transition hover:bg-blue-50 active:scale-[0.98]"
               >
                 Pesan Sekarang →
               </button>
               <Link
                 href="/customer/menu"
-                className="c-press inline-flex h-12 items-center justify-center rounded-full border border-white/30 bg-white/10 px-6 text-[14.5px] font-semibold text-white transition hover:bg-white/20"
+                className="c-press inline-flex h-12 items-center justify-center rounded-full border border-white/30 bg-white/10 px-6 text-[14.5px] font-semibold text-white transition hover:bg-white/20 active:scale-[0.98]"
               >
                 Lihat Semua Menu
               </Link>
@@ -349,7 +410,7 @@ export function HeroPromoShowcase({
     );
   };
 
-  // Tidak ada Flash Sale aktif → tampilkan Banner CMS saja secara normal tanpa panah/dots slider
+  // Hanya 1 slide (tidak ada foto banner tambahan & tidak ada Flash Sale aktif)
   if (!hasCarousel) {
     return (
       <section className="relative overflow-hidden bg-[#FAF8FF] pb-8 pt-6 sm:pt-10">
@@ -358,7 +419,7 @@ export function HeroPromoShowcase({
     );
   }
 
-  // Ada Flash Sale aktif → Carousel gabungan (Slide CMS + Slide Flash Sale aktif)
+  // ≥ 2 slide → Carousel gabungan (CMS Utama + Multi-Foto Banner + Flash Sale Aktif)
   return (
     <section
       className="relative overflow-hidden bg-[#FAF8FF] pb-6 pt-6 sm:pt-8"
@@ -399,10 +460,9 @@ export function HeroPromoShowcase({
     >
       <div className="mx-auto max-w-[1280px] px-5 sm:px-6">
         <div className="relative">
-          {/* Track Carousel */}
           <div className="overflow-hidden rounded-[28px]">
             <div
-              className="flex items-stretch transition-transform duration-500 ease-out"
+              className="flex items-stretch transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{ transform: `translateX(-${safeIndex * 100}%)` }}
             >
               {slides.map((slide, index) => (
@@ -415,18 +475,19 @@ export function HeroPromoShowcase({
                 >
                   {slide.kind === "cms"
                     ? renderCmsSlide()
-                    : renderFlashSaleSlide(slide.product, slide.endIso)}
+                    : slide.kind === "photo_banner"
+                      ? renderPhotoBannerSlide(slide.banner)
+                      : renderFlashSaleSlide(slide.product, slide.endIso)}
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Tombol Prev / Next mengambang di sisi kiri-kanan pada desktop */}
           <button
             type="button"
             onClick={goToPrev}
             aria-label="Slide sebelumnya"
-            className="c-press absolute -left-3 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DAE2FD] bg-white/95 text-[#00236F] shadow-[0_8px_24px_-6px_rgba(0,35,111,0.3)] backdrop-blur-sm transition hover:bg-[#F2F5FF] lg:inline-flex"
+            className="c-press absolute -left-3 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DAE2FD] bg-white/95 text-[#00236F] shadow-[0_8px_24px_-6px_rgba(0,35,111,0.3)] backdrop-blur-sm transition hover:bg-[#F2F5FF] active:scale-95 lg:inline-flex"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -434,19 +495,18 @@ export function HeroPromoShowcase({
             type="button"
             onClick={goToNext}
             aria-label="Slide berikutnya"
-            className="c-press absolute -right-3 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DAE2FD] bg-white/95 text-[#00236F] shadow-[0_8px_24px_-6px_rgba(0,35,111,0.3)] backdrop-blur-sm transition hover:bg-[#F2F5FF] lg:inline-flex"
+            className="c-press absolute -right-3 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DAE2FD] bg-white/95 text-[#00236F] shadow-[0_8px_24px_-6px_rgba(0,35,111,0.3)] backdrop-blur-sm transition hover:bg-[#F2F5FF] active:scale-95 lg:inline-flex"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Bilah Indikator Dots + Tombol Prev/Next responsif untuk mobile & tablet */}
         <div className="mt-4 flex items-center justify-center gap-3">
           <button
             type="button"
             onClick={goToPrev}
             aria-label="Slide sebelumnya"
-            className="c-press inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DAE2FD] bg-white text-[#00236F] shadow-sm transition hover:bg-[#F2F5FF] lg:hidden"
+            className="c-press inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DAE2FD] bg-white text-[#00236F] shadow-sm transition hover:bg-[#F2F5FF] active:scale-95 lg:hidden"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -454,23 +514,25 @@ export function HeroPromoShowcase({
           <div
             role="tablist"
             aria-label="Pilih slide banner"
-            className="flex items-center gap-2 rounded-full bg-white/90 px-3 py-2 shadow-sm ring-1 ring-[#E2E7FF]"
+            className="flex items-center gap-2 rounded-full bg-white/90 px-3 py-2 shadow-sm ring-1 ring-[#E2E7FF] backdrop-blur-xs"
           >
             {slides.map((slide, index) => {
               const active = index === safeIndex;
+              const label =
+                slide.kind === "cms"
+                  ? `Slide ${index + 1}: Banner Beranda`
+                  : slide.kind === "photo_banner"
+                    ? `Slide ${index + 1}: ${slide.banner.judul || "Banner Promosi"}`
+                    : `Slide ${index + 1}: Flash Sale ${slide.product.namaBarang}`;
               return (
                 <button
                   key={slide.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  aria-label={
-                    slide.kind === "cms"
-                      ? `Slide ${index + 1}: Banner Beranda`
-                      : `Slide ${index + 1}: Flash Sale ${slide.product.namaBarang}`
-                  }
+                  aria-label={label}
                   onClick={() => setActiveIndex(index)}
-                  className={`h-2.5 rounded-full transition-all duration-300 ${
+                  className={`h-2.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     active
                       ? "w-7 bg-[#1565F5]"
                       : "w-2.5 bg-[#C7D2FE] hover:bg-[#93A8F8]"
@@ -484,7 +546,7 @@ export function HeroPromoShowcase({
             type="button"
             onClick={goToNext}
             aria-label="Slide berikutnya"
-            className="c-press inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DAE2FD] bg-white text-[#00236F] shadow-sm transition hover:bg-[#F2F5FF] lg:hidden"
+            className="c-press inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DAE2FD] bg-white text-[#00236F] shadow-sm transition hover:bg-[#F2F5FF] active:scale-95 lg:hidden"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

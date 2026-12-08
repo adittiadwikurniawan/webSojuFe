@@ -2,7 +2,12 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { api, type PromoRuleItem, type VoucherItem } from "@/lib/api";
+import {
+  api,
+  type HeroBannerSlideItem,
+  type PromoRuleItem,
+  type VoucherItem,
+} from "@/lib/api";
 import { OrderModal } from "./_components/OrderModal";
 import { ProductCard } from "./_components/ProductCard";
 import { HeroPromoShowcase } from "./_components/HeroPromoShowcase";
@@ -13,6 +18,7 @@ import { openWhatsApp, useContactInfo } from "@/lib/whatsapp";
 export default function CustomerHomePage() {
   const contact = useContactInfo();
   const [headline, setHeadline] = useState<any>(null);
+  const [heroBanners, setHeroBanners] = useState<HeroBannerSlideItem[]>([]);
   const [allProducts, setAllProducts] = useState<any[]>([]);
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([]);
   const [rules, setRules] = useState<PromoRuleItem[]>([]);
@@ -23,9 +29,10 @@ export default function CustomerHomePage() {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [headlineRes, featuredRes, productsRes, promosRes] = await Promise.all([
+        const [headlineRes, featuredRes, bannersRes, productsRes, promosRes] = await Promise.all([
           api.publicCms.getContentByKey("headline_beranda").catch(() => null),
           api.publicCms.getContentByKey("produk_unggulan").catch(() => null),
+          api.publicCms.getContentByKey("hero_banners").catch(() => null),
           api.publicProducts.getAll().catch(() => ({ success: false, data: [] })),
           api.publicPromos
             .getAll()
@@ -33,6 +40,21 @@ export default function CustomerHomePage() {
         ]);
 
         if (headlineRes?.success && headlineRes.data) setHeadline(headlineRes.data);
+        if (bannersRes?.success && bannersRes.data?.konten) {
+          try {
+            const parsed = JSON.parse(bannersRes.data.konten);
+            if (Array.isArray(parsed)) {
+              setHeroBanners(
+                parsed.filter(
+                  (item): item is HeroBannerSlideItem =>
+                    Boolean(item && typeof item.imageUrl === "string" && item.imageUrl.trim())
+                )
+              );
+            }
+          } catch {
+            setHeroBanners([]);
+          }
+        }
         if (promosRes?.success && promosRes.data) {
           setRules(Array.isArray(promosRes.data.rules) ? promosRes.data.rules : []);
           setVouchers(Array.isArray(promosRes.data.vouchers) ? promosRes.data.vouchers : []);
@@ -88,6 +110,7 @@ export default function CustomerHomePage() {
       {/* ═════════ HERO DINAMIS (PROMO AKTIF / HEADLINE CMS + UNGGULAN) ═════════ */}
       <HeroPromoShowcase
         headline={headline}
+        heroBanners={heroBanners}
         products={allProducts}
         featuredProducts={featuredProducts}
         rules={rules}

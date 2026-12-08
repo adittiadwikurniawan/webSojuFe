@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, type HeroBannerSlideItem } from "@/lib/api";
 import { MAX_UNGGULAN } from "./constants";
 import { errMsg } from "./format";
 import type { CmsContent, Product } from "./types";
@@ -13,6 +13,7 @@ export function useCmsData() {
   const [headlineContent, setHeadlineContent] = useState<CmsContent>(null);
   const [aboutContent, setAboutContent] = useState<CmsContent>(null);
   const [contactContent, setContactContent] = useState<CmsContent>(null);
+  const [heroBanners, setHeroBanners] = useState<HeroBannerSlideItem[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [starredIds, setStarredIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,16 +33,29 @@ export function useCmsData() {
 
   const loadData = async () => {
     try {
-      const [headlineRes, aboutRes, contactRes, featuredRes, productsRes] = await Promise.all([
+      const [headlineRes, aboutRes, contactRes, featuredRes, bannersRes, productsRes] = await Promise.all([
         api.publicCms.getContentByKey("headline_beranda").catch(() => null),
         api.publicCms.getContentByKey("tentang_kami").catch(() => null),
         api.publicCms.getContentByKey("kontak").catch(() => null),
         api.publicCms.getContentByKey("produk_unggulan").catch(() => null),
+        api.publicCms.getContentByKey("hero_banners").catch(() => null),
         api.products.getAll(undefined, true),
       ]);
       if (headlineRes?.success) setHeadlineContent(headlineRes.data);
       if (aboutRes?.success) setAboutContent(aboutRes.data);
       if (contactRes?.success) setContactContent(contactRes.data);
+      if (bannersRes?.success && bannersRes.data?.konten) {
+        try {
+          const parsed = JSON.parse(bannersRes.data.konten);
+          if (Array.isArray(parsed)) {
+            setHeroBanners(
+              parsed.filter((item): item is HeroBannerSlideItem => Boolean(item && typeof item.imageUrl === "string"))
+            );
+          }
+        } catch {
+          setHeroBanners([]);
+        }
+      }
       if (productsRes.success) setProducts(productsRes.data);
       setLoadError(false);
 
@@ -134,6 +148,8 @@ export function useCmsData() {
     headlineContent,
     aboutContent,
     contactContent,
+    heroBanners,
+    setHeroBanners,
     products,
     starredIds,
     loading,

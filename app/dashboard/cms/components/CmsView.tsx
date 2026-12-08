@@ -106,6 +106,8 @@ export function CmsView() {
             headline={data.headlineContent}
             about={data.aboutContent}
             contact={data.contactContent}
+            heroBanners={data.heroBanners}
+            onHeroBannersSaved={data.setHeroBanners}
             onEditHeadline={editors.openHeadlineModal}
             onEditAbout={editors.openAboutModal}
             onEditContact={editors.openContactModal}

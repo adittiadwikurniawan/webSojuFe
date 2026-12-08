@@ -69,26 +69,46 @@ export default function CustomerOrdersAdminPage() {
   const [filterStatus, setFilterStatus] = useState<OrderFilter>("SEMUA");
   const [highlightedKode, setHighlightedKode] = useState<string | null>(null);
 
-  const load = useCallback(async (opts?: { sync?: boolean }) => {
-    if (opts?.sync) setSyncing(true);
-    setLoadError("");
+  const load = useCallback(async (opts?: { sync?: boolean; silent?: boolean }) => {
+    if (opts?.sync && !opts?.silent) setSyncing(true);
+    if (!opts?.silent) setLoadError("");
     try {
       const result = await api.customerOrders.getAll({ sync: opts?.sync });
       setOrders(Array.isArray(result.data) ? result.data : []);
     } catch (cause) {
-      setLoadError(humanizeApiError(cause, "Gagal memuat daftar pesanan masuk."));
+      if (!opts?.silent) {
+        setLoadError(humanizeApiError(cause, "Gagal memuat daftar pesanan masuk."));
+      }
     } finally {
       setLoading(false);
-      setSyncing(false);
+      if (opts?.sync && !opts?.silent) setSyncing(false);
     }
   }, []);
 
   useEffect(() => {
-    void load({ sync: true });
+    // Tampilkan daftar pesanan seketika (<200ms), lalu sinkronisasi Midtrans diam-diam di latar belakang
+    void load({ sync: false }).then(() => load({ sync: true, silent: true }));
     if (typeof window !== "undefined") {
       const kode = new URLSearchParams(window.location.search).get("kode")?.trim();
       if (kode) setHighlightedKode(kode);
     }
+  }, [load]);
+
+  // Fallback polling ringan 6 detik saat tab aktif agar pesanan/pembayaran baru tetap cepat masuk
+  // meskipun proxy cloud menahan koneksi SSE
+  useEffect(() => {
+    if (isDemoPreviewSession()) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load({ sync: false, silent: true });
+      }
+    }, 6000);
+    const onFocus = () => void load({ sync: true, silent: true });
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [load]);
 
   // SSE auto-refresh saat pesanan baru masuk atau pembayaran lunas (dengan auto-reconnect)
@@ -153,8 +173,18 @@ export default function CustomerOrdersAdminPage() {
     setBusyId(order.id);
     setActionError("");
     try {
-      await api.customerOrders.updateStatus(order.id, status);
-      await load();
+      const res = await api.customerOrders.updateStatus(order.id, status);
+      if (res?.data && typeof res.data === "object") {
+        setOrders((prev) =>
+          prev.map((item) => (item.id === order.id ? { ...item, ...res.data } : item))
+        );
+      } else {
+        setOrders((prev) =>
+          prev.map((item) => (item.id === order.id ? { ...item, status } : item))
+        );
+      }
+      // Sinkronisasi ringan di latar belakang tanpa memblokir tombol Admin
+      void load({ sync: false, silent: true });
     } catch (cause) {
       setActionError(humanizeApiError(cause, "Status pesanan belum dapat diperbarui."));
     } finally {

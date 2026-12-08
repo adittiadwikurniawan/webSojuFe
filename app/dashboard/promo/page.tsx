@@ -76,13 +76,14 @@ export default function PromoCenterPage() {
   const [vPotongan, setVPotongan] = useState<PromoDiscountKind>("NOMINAL");
   const [vNilai, setVNilai] = useState(10000);
   const [vMinBelanja, setVMinBelanja] = useState(50000);
+  const [vMaksPotongan, setVMaksPotongan] = useState(0);
   const [vStackable, setVStackable] = useState(false);
   const [vEndDays, setVEndDays] = useState("30");
 
   // Live Simulator state
   const [simProductId, setSimProductId] = useState("");
   const [simHargaNormal, setSimHargaNormal] = useState(30000);
-  const [simHargaMin, setSimHargaMin] = useState(22000);
+  const [simHargaMin, setSimHargaMin] = useState(0);
   const [simQty, setSimQty] = useState("1");
   const [simVoucherKode, setSimVoucherKode] = useState("");
   const [simResult, setSimResult] = useState<PricingSimulationResponse | null>(null);
@@ -107,7 +108,7 @@ export default function PromoCenterPage() {
           hargaDefault: Number(p.hargaDefault) || Number(firstVariant?.harga) || 0,
           hargaMinimum: firstVariant?.hargaMinimum
             ? Number(firstVariant.hargaMinimum)
-            : Math.round((Number(p.hargaDefault) || 0) * 0.8),
+            : 0,
         };
       });
       setProducts(mappedProducts);
@@ -175,6 +176,7 @@ export default function PromoCenterPage() {
     setVPotongan(preset?.potongan ?? "NOMINAL");
     setVNilai(preset?.nilai ?? 10000);
     setVMinBelanja(preset?.minBelanja ?? 50000);
+    setVMaksPotongan(0);
     setVStackable(false);
     setVEndDays(String(preset?.endDays ?? 30));
     setModalMode("voucher");
@@ -189,6 +191,7 @@ export default function PromoCenterPage() {
     setVPotongan(v.tipePotongan);
     setVNilai(Number(v.nilai) || 0);
     setVMinBelanja(Number(v.minBelanja) || 0);
+    setVMaksPotongan(Number(v.maksPotongan) || 0);
     setVStackable(Boolean(v.bolehDigabung));
     setVEndDays(String(daysUntil(v.berlakuSampai)));
     setModalMode("voucher");
@@ -199,7 +202,7 @@ export default function PromoCenterPage() {
     const found = products.find((p) => String(p.id) === idStr);
     if (found) {
       setSimHargaNormal(found.hargaDefault);
-      setSimHargaMin(found.hargaMinimum ?? Math.round(found.hargaDefault * 0.8));
+      setSimHargaMin(found.hargaMinimum ?? 0);
     }
   };
 
@@ -335,6 +338,8 @@ export default function PromoCenterPage() {
         tipePotongan: vPotongan,
         nilai: vNilai,
         minBelanja: Math.max(0, vMinBelanja),
+        maksPotongan:
+          vPotongan === "PERSEN" && vMaksPotongan > 0 ? vMaksPotongan : null,
         berlakuMulai: now.toISOString(),
         berlakuSampai: end.toISOString(),
         bolehDigabung: vStackable,
@@ -669,6 +674,9 @@ export default function PromoCenterPage() {
                                 {v.tipePotongan === "PERSEN"
                                   ? `Diskon ${v.nilai}%`
                                   : `Potong ${formatRp(v.nilai)}`}
+                                {v.tipePotongan === "PERSEN" && Number(v.maksPotongan || 0) > 0
+                                  ? ` (maks. ${formatRp(Number(v.maksPotongan))})`
+                                  : ""}
                                 {v.minBelanja > 0 ? ` · Min. ${formatRp(v.minBelanja)}` : ""}
                               </p>
                             </div>
@@ -1183,6 +1191,22 @@ export default function PromoCenterPage() {
                     placeholder="50.000"
                   />
                 </div>
+
+                {vPotongan === "PERSEN" && (
+                  <div>
+                    <label className="mb-1 block text-[13px] font-semibold text-slate-700">
+                      Maksimal Potongan (Rp, opsional)
+                    </label>
+                    <RupiahInput
+                      value={vMaksPotongan}
+                      onValueChange={(val) => setVMaksPotongan(val)}
+                      placeholder="0 (tanpa batas potongan)"
+                    />
+                    <p className="mt-1 text-[11.5px] text-slate-500">
+                      Biarkan Rp 0 agar diskon persen berlaku penuh (1%–100%).
+                    </p>
+                  </div>
+                )}
 
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-[13.5px] font-semibold text-slate-700">
                   <span>Boleh digabung dengan promo menu</span>

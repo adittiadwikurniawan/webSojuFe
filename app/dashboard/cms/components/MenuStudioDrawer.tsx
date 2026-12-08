@@ -36,7 +36,7 @@ export function MenuStudioDrawer({
   // Form varian
   const [namaVarian, setNamaVarian] = useState("");
   const [harga, setHarga] = useState(25000);
-  const [hargaMinimum, setHargaMinimum] = useState(20000);
+  const [hargaMinimum, setHargaMinimum] = useState(0);
   const [aktif, setAktif] = useState(true);
 
   const loadVariants = async (productId: number) => {
@@ -334,9 +334,12 @@ export function MenuStudioDrawer({
                         setHargaMinimum(val);
                         setFieldErrors((p) => ({ ...p, hargaMinimum: "" }));
                       }}
-                      placeholder="20.000"
+                      placeholder="0 (tanpa batas)"
                       error={fieldErrors.hargaMinimum}
                     />
+                    <p className="mt-1 text-[11.5px] text-slate-500">
+                      Isi Rp 0 jika diskon &amp; voucher persen boleh bebas tanpa batas minimum.
+                    </p>
                   </div>
                 </div>
 

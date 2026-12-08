@@ -907,6 +907,16 @@ export const customerOrdersApi = {
     }),
 };
 
+export interface HeroBannerSlideItem {
+  id: string;
+  imageUrl: string;
+  judul?: string;
+  subJudul?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  aktif: boolean;
+}
+
 // CMS API (Admin - full CRUD)
 export const cmsApi = {
   // Content CRUD
@@ -936,6 +946,23 @@ export const cmsApi = {
   deleteContent: async (key: string) => {
     return apiRequest<{ success: boolean; data: any }>(`/cms/content/${key}`, {
       method: 'DELETE',
+    });
+  },
+
+  uploadBannerImage: async (gambarDataUri: string) => {
+    return apiRequest<{
+      success: boolean;
+      data: {
+        key: string;
+        filename: string;
+        url: string;
+        directUrl: string;
+        mime: string;
+        size: number;
+      };
+    }>('/cms/banners/upload', {
+      method: 'POST',
+      body: JSON.stringify({ gambar: gambarDataUri }),
     });
   },
 };
