@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { BellRing, X } from "@/components/ui/Icons";
 
 interface PushPermissionModalProps {
@@ -17,9 +19,15 @@ export function PushPermissionModal({
   onEnable,
   onDismiss,
 }: PushPermissionModalProps) {
-  if (!open) return null;
+  const [mounted, setMounted] = useState(false);
 
-  return (
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!open || !mounted || typeof document === "undefined") return null;
+
+  return createPortal(
     <div className="fixed bottom-4 right-4 z-[95] w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#BFDBFE] bg-white p-4 shadow-2xl">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#1565F5]">
@@ -63,6 +71,7 @@ export function PushPermissionModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

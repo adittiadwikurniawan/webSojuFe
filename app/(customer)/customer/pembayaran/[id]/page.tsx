@@ -88,7 +88,7 @@ export default function CustomerPaymentVerificationPage() {
           setError(
             humanizeApiError(
               cause,
-              "Belum dapat memeriksa status pembayaran saat ini. Silakan coba sebentar lagi."
+              "Belum dapat memeriksa status pembayaran saat ini. Pastikan pembayaran sudah diselesaikan di jendela Midtrans lalu klik cek lagi."
             )
           );
         }
@@ -183,32 +183,51 @@ export default function CustomerPaymentVerificationPage() {
     return () => window.clearInterval(timer);
   }, [isPending]);
 
-  // SSE real-time listener untuk PEMBAYARAN_LUNAS
+  // SSE real-time listener untuk PEMBAYARAN_LUNAS (dengan auto-reconnect)
   useEffect(() => {
     if (!isPending || !order?.id || isDemoPreviewSession()) return;
     const targetId = order.id;
     let source: EventSource | null = null;
-    try {
-      source = new EventSource(customerApi.notifications.streamUrl, {
-        withCredentials: true,
-      });
-      source.addEventListener("notification", (evt) => {
-        try {
-          const parsed = JSON.parse((evt as MessageEvent).data || "{}");
-          if (parsed?.tipe === "PEMBAYARAN_LUNAS") {
-            void verifyWithMidtrans(targetId, { silent: true });
+    let reconnectTimer: number | null = null;
+    let attempts = 0;
+    let disposed = false;
+
+    const connect = () => {
+      if (disposed) return;
+      try {
+        source = new EventSource(customerApi.notifications.streamUrl, {
+          withCredentials: true,
+        });
+        source.onopen = () => {
+          attempts = 0;
+        };
+        source.addEventListener("notification", (evt) => {
+          try {
+            const parsed = JSON.parse((evt as MessageEvent).data || "{}");
+            if (parsed?.tipe === "PEMBAYARAN_LUNAS") {
+              void verifyWithMidtrans(targetId, { silent: true });
+            }
+          } catch {
+            // ignore malformed SSE event
           }
-        } catch {
-          // ignore malformed SSE event
-        }
-      });
-      source.onerror = () => {
-        source?.close();
-      };
-    } catch {
-      // Fallback ke polling 5 detik
-    }
+        });
+        source.onerror = () => {
+          source?.close();
+          source = null;
+          if (disposed || attempts >= 5) return;
+          const delay = Math.min(12000, 3000 * Math.pow(2, attempts));
+          attempts += 1;
+          reconnectTimer = window.setTimeout(connect, delay);
+        };
+      } catch {
+        // Fallback ke polling 5 detik
+      }
+    };
+
+    connect();
     return () => {
+      disposed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       source?.close();
     };
   }, [isPending, order?.id, verifyWithMidtrans]);

@@ -91,32 +91,51 @@ export default function CustomerOrdersAdminPage() {
     }
   }, [load]);
 
-  // SSE auto-refresh saat pesanan baru masuk atau pembayaran lunas
+  // SSE auto-refresh saat pesanan baru masuk atau pembayaran lunas (dengan auto-reconnect)
   useEffect(() => {
     if (isDemoPreviewSession()) return;
     let source: EventSource | null = null;
-    try {
-      source = new EventSource(api.notifications.streamUrl, { withCredentials: true });
-      source.addEventListener("notification", (evt) => {
-        try {
-          const payload = JSON.parse((evt as MessageEvent).data || "{}");
-          if (
-            payload?.tipe === "PEMBAYARAN_LUNAS" ||
-            payload?.tipe === "PESANAN_BARU"
-          ) {
+    let reconnectTimer: number | null = null;
+    let attempts = 0;
+    let disposed = false;
+
+    const connect = () => {
+      if (disposed) return;
+      try {
+        source = new EventSource(api.notifications.streamUrl, { withCredentials: true });
+        source.onopen = () => {
+          attempts = 0;
+        };
+        source.addEventListener("notification", (evt) => {
+          try {
+            const payload = JSON.parse((evt as MessageEvent).data || "{}");
+            if (
+              payload?.tipe === "PEMBAYARAN_LUNAS" ||
+              payload?.tipe === "PESANAN_BARU"
+            ) {
+              void load();
+            }
+          } catch {
             void load();
           }
-        } catch {
-          void load();
-        }
-      });
-      source.onerror = () => {
-        source?.close();
-      };
-    } catch {
-      // ignore SSE fallback
-    }
+        });
+        source.onerror = () => {
+          source?.close();
+          source = null;
+          if (disposed || attempts >= 5) return;
+          const delay = Math.min(12000, 3000 * Math.pow(2, attempts));
+          attempts += 1;
+          reconnectTimer = window.setTimeout(connect, delay);
+        };
+      } catch {
+        // ignore SSE fallback
+      }
+    };
+
+    connect();
     return () => {
+      disposed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       source?.close();
     };
   }, [load]);
@@ -283,6 +302,26 @@ export default function CustomerOrdersAdminPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {order.status === "MENUNGGU_KONFIRMASI" && (
+                      <button
+                        type="button"
+                        disabled={busyId === order.id}
+                        onClick={() => void changeStatus(order, "DIPROSES")}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#1565F5] px-3.5 text-xs font-bold text-white transition hover:bg-[#0B57D0] disabled:opacity-60"
+                      >
+                        {busyId === order.id ? "Memproses…" : "Proses Pesanan"}
+                      </button>
+                    )}
+                    {order.status === "DIPROSES" && isPaid && (
+                      <button
+                        type="button"
+                        disabled={busyId === order.id}
+                        onClick={() => void changeStatus(order, "SELESAI")}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {busyId === order.id ? "Menyimpan…" : "Tandai Selesai"}
+                      </button>
+                    )}
                     {order.noTelepon && (
                       <button
                         type="button"

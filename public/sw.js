@@ -12,6 +12,8 @@ self.addEventListener("push", (event) => {
     body: "Ada pembaruan terbaru dari SOJU FnB.",
     url: "/",
     tag: "soju-notif",
+    tipe: "INFO",
+    meta: null,
   };
   if (event.data) {
     try {
@@ -21,11 +23,16 @@ self.addEventListener("push", (event) => {
         body: parsed.body || payload.body,
         url: parsed.url || payload.url,
         tag: parsed.tag || `soju-${parsed.tipe || "notif"}-${Date.now()}`,
+        tipe: parsed.tipe || payload.tipe,
+        meta: parsed.meta || null,
       };
     } catch {
       payload.body = event.data.text() || payload.body;
     }
   }
+
+  const isOrderAction =
+    payload.tipe === "PESANAN_BARU" || payload.tipe === "PEMBAYARAN_LUNAS";
 
   event.waitUntil(
     self.registration.showNotification(payload.title, {
@@ -34,7 +41,10 @@ self.addEventListener("push", (event) => {
       badge: "/soju.png",
       tag: payload.tag,
       renotify: true,
-      data: { url: payload.url },
+      actions: isOrderAction
+        ? [{ action: "open_order", title: "Buka Pesanan" }]
+        : undefined,
+      data: { url: payload.url, meta: payload.meta, tipe: payload.tipe },
     })
   );
 });

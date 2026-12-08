@@ -86,6 +86,7 @@ export function NotificationBellMenu({
   const [pushPermission, setPushPermission] = useState<PushPermissionState>("unsupported");
   const [enablingPush, setEnablingPush] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [processingOrderId, setProcessingOrderId] = useState<number | null>(null);
   const [pushNotice, setPushNotice] = useState<{ type: "ok" | "warn"; text: string } | null>(null);
   const [promptVisible, setPromptVisible] = useState(false);
 
@@ -138,6 +139,32 @@ export function NotificationBellMenu({
     close();
     if (item.actionUrl) {
       router.push(item.actionUrl);
+    }
+  };
+
+  const handleQuickProcessOrder = async (item: NotificationItem, orderId: number) => {
+    if (mode !== "admin" || processingOrderId === orderId) return;
+    setProcessingOrderId(orderId);
+    setPushNotice(null);
+    try {
+      await api.customerOrders.updateStatus(orderId, "DIPROSES");
+      if (!item.dibacaPada) {
+        await markRead(item.id);
+      }
+      dismissToast(item.id);
+      const kode = typeof item.meta?.kode === "string" ? item.meta.kode : `#${orderId}`;
+      setPushNotice({
+        type: "ok",
+        text: `Pesanan ${kode} berhasil dikonfirmasi dan masuk tahap Diproses.`,
+      });
+      await refresh(false);
+    } catch {
+      setPushNotice({
+        type: "warn",
+        text: "Gagal memproses pesanan langsung. Buka halaman Pesanan Masuk untuk memeriksa status terbaru.",
+      });
+    } finally {
+      setProcessingOrderId(null);
     }
   };
 
@@ -232,16 +259,25 @@ export function NotificationBellMenu({
 
   const renderItem = (n: NotificationItem) => {
     const isUnread = !n.dibacaPada;
+    const upper = String(n.tipe || "").toUpperCase();
+    const rawOrderId = n.meta?.pesananId;
+    const parsedOrderId = typeof rawOrderId === "number" ? rawOrderId : Number(rawOrderId);
+    const canQuickProcess =
+      mode === "admin" &&
+      (upper === "PESANAN_BARU" || upper === "PEMBAYARAN_LUNAS") &&
+      Number.isInteger(parsedOrderId) &&
+      parsedOrderId > 0;
+    const isProcessing = canQuickProcess && processingOrderId === parsedOrderId;
+
     return (
-      <li key={n.id}>
-        <button
-          type="button"
-          onClick={() => void handleOpenItem(n)}
-          className={
-            "flex w-full items-start gap-3 border-b border-[#EEF0F5] px-4 py-3.5 text-left transition hover:bg-[#F7FAFF] " +
-            (isUnread ? "bg-[#F5F9FF]" : "bg-white")
-          }
-        >
+      <li
+        key={n.id}
+        className={
+          "border-b border-[#EEF0F5] transition hover:bg-[#F7FAFF] " +
+          (isUnread ? "bg-[#F5F9FF]" : "bg-white")
+        }
+      >
+        <div className="flex w-full items-start gap-3 px-4 py-3.5">
           <span
             className={
               "mt-2 size-2 shrink-0 rounded-full " +
@@ -249,21 +285,46 @@ export function NotificationBellMenu({
             }
           />
           <NotifTypeIcon tipe={n.tipe} />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span
-              className={
-                "text-[14px] leading-snug text-slate-900 " +
-                (isUnread ? "font-bold" : "font-semibold")
-              }
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <button
+              type="button"
+              onClick={() => void handleOpenItem(n)}
+              className="flex w-full flex-col gap-0.5 text-left"
             >
-              {n.judul}
-            </span>
-            <span className="text-[13px] leading-relaxed text-slate-600">{n.pesan}</span>
-            <span className="mt-0.5 text-[12px] font-medium text-slate-400">
-              {formatRelativeTime(n.dibuatPada)}
-            </span>
-          </span>
-        </button>
+              <span
+                className={
+                  "text-[14px] leading-snug text-slate-900 " +
+                  (isUnread ? "font-bold" : "font-semibold")
+                }
+              >
+                {n.judul}
+              </span>
+              <span className="text-[13px] leading-relaxed text-slate-600">{n.pesan}</span>
+              <span className="mt-0.5 text-[12px] font-medium text-slate-400">
+                {formatRelativeTime(n.dibuatPada)}
+              </span>
+            </button>
+            {canQuickProcess && (
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => void handleQuickProcessOrder(n, parsedOrderId)}
+                  className="inline-flex h-8 items-center justify-center rounded-lg bg-[#1565F5] px-3 text-xs font-bold text-white transition hover:bg-[#0B57D0] disabled:opacity-60"
+                >
+                  {isProcessing ? "Memproses…" : "Proses Pesanan"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenItem(n)}
+                  className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Lihat Detail
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </li>
     );
   };
@@ -435,6 +496,12 @@ export function NotificationBellMenu({
         toasts={toasts}
         onOpen={(item) => void handleOpenItem(item)}
         onDismiss={dismissToast}
+        onQuickProcess={
+          mode === "admin"
+            ? (item, orderId) => void handleQuickProcessOrder(item, orderId)
+            : undefined
+        }
+        processingOrderId={processingOrderId}
       />
 
       <PushPermissionModal

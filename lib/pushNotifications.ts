@@ -101,6 +101,24 @@ export async function showOsNotification(
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(`${label} melebihi batas waktu (${Math.round(ms / 1000)} dtk)`));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function registerPushSubscription(
   mode: "admin" | "customer"
 ): Promise<{ pushRegistered: boolean; reason?: string }> {
@@ -122,24 +140,40 @@ async function registerPushSubscription(
       };
     }
 
-    const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    await navigator.serviceWorker.ready;
+    const registration = await withTimeout(
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }),
+      7000,
+      "Registrasi Service Worker"
+    );
+    await withTimeout(navigator.serviceWorker.ready, 7000, "Service Worker belum siap");
 
-    let subscription = await registration.pushManager.getSubscription();
+    let subscription = await withTimeout(
+      registration.pushManager.getSubscription(),
+      5000,
+      "Cek langganan push"
+    );
     if (!subscription) {
       try {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey),
-        });
+        subscription = await withTimeout(
+          registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          }),
+          7000,
+          "Langganan push browser"
+        );
       } catch {
         // Jika subscription lama korup/kunci VAPID berubah, coba bersihkan lalu daftar ulang
-        const stale = await registration.pushManager.getSubscription();
+        const stale = await registration.pushManager.getSubscription().catch(() => null);
         if (stale) await stale.unsubscribe().catch(() => undefined);
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey),
-        });
+        subscription = await withTimeout(
+          registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          }),
+          7000,
+          "Langganan ulang push browser"
+        );
       }
     }
 
@@ -189,7 +223,20 @@ export async function enableWebPush(mode: "admin" | "customer"): Promise<{
     };
   }
 
-  const permission = await Notification.requestPermission();
+  let permission: NotificationPermission;
+  try {
+    permission = await withTimeout(
+      Notification.requestPermission(),
+      15000,
+      "Permintaan izin notifikasi"
+    );
+  } catch {
+    return {
+      status: getNotificationPermission(),
+      pushRegistered: false,
+      reason: "Browser menahan jendela izin notifikasi. Klik ikon gembok di address bar lalu izinkan Notifikasi.",
+    };
+  }
   if (permission !== "granted") {
     return {
       status: permission,
