@@ -104,8 +104,10 @@ export default function PosMdiPage() {
   const loadProducts = async () => {
     setLoadingProducts(true);
     try {
-      const res = await api.products.getAll();
-      const list = Array.isArray(res.data) ? res.data : [];
+      // CMS hanya menampilkan produk aktif; POS harus memakai filter yang sama.
+      // Backend mengembalikan semua produk jika parameter is_active tidak dikirim.
+      const res = await api.products.getAll(undefined, true);
+      const list = Array.isArray(res.data) ? res.data.filter((product: any) => product.aktif) : [];
       setProducts(
         list.map((p: any) => ({
           id: p.id,
