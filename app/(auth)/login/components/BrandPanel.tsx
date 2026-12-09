@@ -1,56 +1,85 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ShieldCheck, Sparkles, Truck } from "@/components/ui/Icons";
 
 export function BrandPanel() {
   return (
-    <section className="relative hidden overflow-hidden bg-[linear-gradient(145deg,#10285F_0%,#1E3A78_100%)] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
-      <svg aria-hidden="true" viewBox="0 0 640 520" className="pointer-events-none absolute -right-36 -top-20 h-[420px] w-[560px] text-sky">
-        <ellipse cx="360" cy="210" rx="240" ry="116" transform="rotate(-18 360 210)" fill="none" stroke="currentColor" strokeDasharray="8 8" strokeOpacity=".22" strokeWidth="1.5" />
-        <ellipse cx="360" cy="210" rx="164" ry="78" transform="rotate(-18 360 210)" fill="none" stroke="currentColor" strokeOpacity=".16" strokeWidth="1.2" />
-      </svg>
-      <svg aria-hidden="true" viewBox="0 0 500 320" className="pointer-events-none absolute -bottom-36 -left-36 h-[300px] w-[460px] text-sky">
-        <ellipse cx="230" cy="160" rx="220" ry="96" transform="rotate(-20 230 160)" fill="none" stroke="currentColor" strokeDasharray="8 8" strokeOpacity=".18" strokeWidth="1.5" />
-      </svg>
+    <section className="relative hidden overflow-hidden bg-[linear-gradient(145deg,#0B245B_0%,#153B8B_55%,#1565F5_100%)] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 -top-24 size-[380px] rounded-full bg-white/[0.06] blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 -left-20 size-[340px] rounded-full bg-[#82F5C1]/10 blur-3xl"
+      />
 
       <div className="relative z-10 flex items-center justify-between gap-4">
-        <Link href="/customer" className="flex items-center gap-3 rounded-xl focus-visible:outline-white">
-          <Image src="/soju.png" alt="" width={44} height={44} loading="eager" className="size-11 shrink-0 rounded-full object-cover shadow-blue" />
+        <Link
+          href="/customer"
+          className="flex items-center gap-3 rounded-xl focus-visible:outline-white"
+        >
+          <Image
+            src="/soju.png"
+            alt="Logo SOJU"
+            width={44}
+            height={44}
+            loading="eager"
+            className="size-11 shrink-0 rounded-full object-cover shadow-blue"
+          />
           <span className="leading-tight">
             <span className="block text-[20px] font-extrabold tracking-wide">SOJU</span>
-            <span className="block text-[10px] font-semibold tracking-[.08em] text-sky">KULINER &amp; FROZEN FOOD</span>
+            <span className="block text-[10px] font-semibold tracking-[.08em] text-[#82F5C1]">
+              KULINER &amp; FROZEN FOOD
+            </span>
           </span>
         </Link>
-        <span className="hidden items-center gap-2 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 font-mono text-[10px] tracking-wide text-white/85 xl:inline-flex">
-          <span className="size-1.5 rounded-full bg-[#34d399]" />
-          SYS-ID: SOJU-KAS-2026
+
+        <span className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[11.5px] font-semibold text-white/95 backdrop-blur-xs xl:inline-flex">
+          <Sparkles className="size-3.5 text-[#82F5C1]" />
+          Segar &amp; Higienis Setiap Hari
         </span>
       </div>
 
       <div className="relative z-10 max-w-[440px]">
-        <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-.02em] xl:text-[30px]">Catat, cek, dan kelola kas Dapur Soju dari satu tempat.</h1>
-        <p className="mt-5 text-[15px] leading-7 text-white/75">
-          Catatan transaksi otomatis, manajemen pemasok, dan kontrol stok cold-storage terpadu.
+        <h1 className="text-[30px] font-extrabold leading-[1.18] tracking-[-.025em] xl:text-[34px]">
+          Kelezatan Kuliner &amp; Frozen Food SOJU dalam Satu Akun.
+        </h1>
+        <p className="mt-4 text-[15px] leading-7 text-blue-100/90">
+          Masuk untuk memesan hidangan favorit dengan pembayaran praktis, memantau status pesanan
+          secara langsung, atau mengelola operasional dapur SOJU.
         </p>
 
-        <div className="mt-8 flex max-w-[360px] items-center gap-4 rounded-2xl border border-white/20 bg-white/[.07] p-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[.08] text-sky">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="4" y="4" width="6" height="6" rx="1" />
-              <rect x="14" y="4" width="6" height="6" rx="1" />
-              <rect x="4" y="14" width="6" height="6" rx="1" />
-              <path d="M14 17h6M17 14v6" />
-            </svg>
-          </span>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.1em] text-white/60">Ruang kerja admin</p>
-            <p className="mt-1 text-[14px] font-semibold text-white/95">Kas, pemasok, dan stok</p>
+        <div className="mt-8 grid max-w-[420px] grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.08] p-3.5 backdrop-blur-xs">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#82F5C1]/20 text-[#82F5C1]">
+              <Truck className="size-4" />
+            </span>
+            <div>
+              <p className="text-[13px] font-bold text-white">Pesan &amp; Lacak</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-blue-100/80">
+                Status pesanan &amp; pembayaran real-time
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.08] p-3.5 backdrop-blur-xs">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white">
+              <ShieldCheck className="size-4" />
+            </span>
+            <div>
+              <p className="text-[13px] font-bold text-white">Satu Portal Aman</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-blue-100/80">
+                Terpisah otomatis untuk Pelanggan &amp; Tim
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="relative z-10 flex items-center justify-between gap-4 border-t border-white/20 pt-4 text-[11.5px] text-white/65">
-        <span>Platform Operasional UMKM Tepercaya</span>
-        <span>© 2026 Dapur Soju.</span>
+      <div className="relative z-10 flex items-center justify-between gap-4 border-t border-white/20 pt-4 text-[12px] text-blue-100/75">
+        <span>Dapur SOJU · Kuliner &amp; Frozen Food</span>
+        <span>© 2026 SOJU FnB</span>
       </div>
     </section>
   );

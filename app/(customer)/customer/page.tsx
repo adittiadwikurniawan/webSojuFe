@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMemo, useState, useEffect, type ComponentProps } from "react";
 import Link from "next/link";
 import {
   api,
@@ -11,20 +11,29 @@ import {
 import { OrderModal } from "./_components/OrderModal";
 import { ProductCard } from "./_components/ProductCard";
 import { HeroPromoShowcase } from "./_components/HeroPromoShowcase";
+import {
+  CategoryIconRow,
+  type CustomerHomeCategory,
+} from "./_components/CategoryIconRow";
 import { VoucherStrip } from "./_components/VoucherStrip";
 import { WhatsAppIcon } from "./_components/icons";
 import { openWhatsApp, useContactInfo } from "@/lib/whatsapp";
 
+type HeadlineState = ComponentProps<typeof HeroPromoShowcase>["headline"];
+type ProductState = ComponentProps<typeof ProductCard>["product"];
+
 export default function CustomerHomePage() {
   const contact = useContactInfo();
-  const [headline, setHeadline] = useState<any>(null);
+  const [headline, setHeadline] = useState<HeadlineState>(null);
   const [heroBanners, setHeroBanners] = useState<HeroBannerSlideItem[]>([]);
-  const [allProducts, setAllProducts] = useState<any[]>([]);
-  const [featuredProducts, setFeaturedProducts] = useState<any[]>([]);
+  const [allProducts, setAllProducts] = useState<ProductState[]>([]);
+  const [featuredProducts, setFeaturedProducts] = useState<ProductState[]>([]);
   const [rules, setRules] = useState<PromoRuleItem[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
+  const [selectedCategory, setSelectedCategory] =
+    useState<CustomerHomeCategory>("semua");
+  const [selectedProduct, setSelectedProduct] = useState<ProductState | null>(null);
 
   useEffect(() => {
     const loadData = async () => {
@@ -76,8 +85,10 @@ export default function CustomerHomePage() {
         if (productsRes?.success && Array.isArray(productsRes.data)) {
           setAllProducts(productsRes.data);
           const starred = starredIds
-            .map((id) => productsRes.data.find((p: any) => p.id === id))
-            .filter(Boolean)
+            .map((id) =>
+              (productsRes.data as ProductState[]).find((p) => p.id === id)
+            )
+            .filter((p): p is ProductState => Boolean(p))
             .slice(0, 6);
           setFeaturedProducts(starred.length > 0 ? starred : productsRes.data.slice(0, 6));
         }
@@ -89,6 +100,34 @@ export default function CustomerHomePage() {
     };
     void loadData();
   }, []);
+
+  const promoProducts = useMemo(
+    () =>
+      allProducts.filter((p) => p?.promo && Number(p.promo.diskonNominal || 0) > 0),
+    [allProducts]
+  );
+
+  const visibleProducts = useMemo(() => {
+    switch (selectedCategory) {
+      case "promo":
+        return promoProducts.slice(0, 6);
+      case "hemat":
+        return allProducts
+          .filter(
+            (p) =>
+              p?.promo?.grosirHint ||
+              (p?.promo && Number(p.promo.diskonNominal || 0) > 0)
+          )
+          .slice(0, 6);
+      case "unggulan":
+        return featuredProducts;
+      case "semua":
+      default:
+        return featuredProducts.length > 0
+          ? featuredProducts
+          : allProducts.slice(0, 6);
+    }
+  }, [selectedCategory, promoProducts, allProducts, featuredProducts]);
 
   if (loading) {
     return (
@@ -107,7 +146,7 @@ export default function CustomerHomePage() {
 
   return (
     <>
-      {/* ═════════ HERO DINAMIS (PROMO AKTIF / HEADLINE CMS + UNGGULAN) ═════════ */}
+      {/* ═════════ HERO DINAMIS (CAROUSEL CMS + MULTI-FOTO + FLASH SALE) ═════════ */}
       <HeroPromoShowcase
         headline={headline}
         heroBanners={heroBanners}
@@ -115,6 +154,13 @@ export default function CustomerHomePage() {
         featuredProducts={featuredProducts}
         rules={rules}
         onSelectProduct={setSelectedProduct}
+      />
+
+      {/* ═════════ KATEGORI IKON HORIZONTAL ═════════ */}
+      <CategoryIconRow
+        selected={selectedCategory}
+        promoCount={promoProducts.length}
+        onSelect={setSelectedCategory}
       />
 
       {/* ═════════ VOUCHER TOKO AKTIF ═════════ */}
@@ -127,43 +173,55 @@ export default function CustomerHomePage() {
       )}
 
       {/* ═════════ MENU PILIHAN SOJU ═════════ */}
-      {featuredProducts.length > 0 ? (
-        <section className="py-8 sm:py-12" style={{ backgroundColor: "#FAF8FF" }}>
+      {allProducts.length > 0 ? (
+        <section className="py-7 sm:py-10" style={{ backgroundColor: "#FAF8FF" }}>
           <div className="mx-auto max-w-[1280px] px-5 sm:px-6">
-            <div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-              <div className="flex max-w-2xl flex-col gap-1.5">
+            <div className="mb-6 flex items-end justify-between gap-4">
+              <div className="flex max-w-2xl flex-col gap-1">
                 <h2
-                  className="text-[24px] font-bold leading-tight sm:text-[30px]"
+                  className="text-[22px] font-bold leading-tight sm:text-[28px]"
                   style={{ color: "#00236F", letterSpacing: "-0.025em" }}
                 >
-                  Menu Pilihan SOJU
+                  {selectedCategory === "promo"
+                    ? "Menu Sedang Promo"
+                    : selectedCategory === "hemat"
+                      ? "Paket Grosir & Hemat"
+                      : "Menu Pilihan SOJU"}
                 </h2>
-                <p className="text-[14.5px] leading-[23px]" style={{ color: "#444651" }}>
-                  Hidangan favorit pelanggan yang paling sering dipesan — langsung pilih varian dan masukkan keranjang.
+                <p className="text-[14px] leading-[22px]" style={{ color: "#444651" }}>
+                  Hidangan favorit pelanggan — langsung pilih varian dan masukkan keranjang.
                 </p>
               </div>
               <Link
                 href="/customer/menu"
-                className="c-press inline-flex h-10 shrink-0 items-center justify-center rounded-full px-5 text-[14px] font-semibold text-white"
+                className="c-press inline-flex h-10 shrink-0 items-center justify-center rounded-full px-5 text-[13.5px] font-semibold text-white transition hover:opacity-95"
                 style={{ backgroundColor: "#1E3A8A" }}
               >
-                Lihat Semua Menu
+                Lihat Semua →
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {featuredProducts.map((product, idx) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  onOpen={setSelectedProduct}
-                  badge={idx === 0 ? "Favorit" : undefined}
-                  imageHeight={210}
-                  showDescription
-                  className="h-full"
-                />
-              ))}
-            </div>
+            {visibleProducts.length > 0 ? (
+              <div className="-mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+                {visibleProducts.map((product, idx) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    onOpen={setSelectedProduct}
+                    badge={idx === 0 && selectedCategory === "semua" ? "Favorit" : undefined}
+                    imageHeight={200}
+                    showDescription
+                    className="h-full w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-full sm:max-w-none"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-[#E2E7FF] bg-white p-8 text-center">
+                <p className="text-[14.5px] font-medium text-[#444651]">
+                  Belum ada menu untuk kategori ini saat ini.
+                </p>
+              </div>
+            )}
           </div>
         </section>
       ) : (
