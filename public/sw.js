@@ -40,7 +40,7 @@ self.addEventListener("push", (event) => {
       icon: "/soju.png",
       badge: "/soju.png",
       tag: payload.tag,
-      renotify: true,
+      renotify: false,
       actions: isOrderAction
         ? [{ action: "open_order", title: "Buka Pesanan" }]
         : undefined,

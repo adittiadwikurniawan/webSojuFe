@@ -71,9 +71,13 @@ export async function showOsNotification(
     if ("serviceWorker" in navigator && isSecureOriginForPush()) {
       let reg = await navigator.serviceWorker.getRegistration("/sw.js");
       if (!reg) {
-        reg = await navigator.serviceWorker.register("/sw.js");
+        reg = await withTimeout(
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }),
+          4000,
+          "Registrasi Service Worker"
+        );
       }
-      await navigator.serviceWorker.ready;
+      await withTimeout(navigator.serviceWorker.ready, 4000, "Service Worker belum siap");
       if (reg && typeof reg.showNotification === "function") {
         await reg.showNotification(title, notifOptions);
         return true;
@@ -119,6 +123,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+function sameApplicationServerKey(
+  existingKey: ArrayBuffer | null | undefined,
+  expectedKey: Uint8Array
+): boolean {
+  if (!existingKey) return false;
+  const current = new Uint8Array(existingKey);
+  if (current.length !== expectedKey.length) return false;
+  for (let i = 0; i < current.length; i += 1) {
+    if (current[i] !== expectedKey[i]) return false;
+  }
+  return true;
+}
+
 async function registerPushSubscription(
   mode: "admin" | "customer"
 ): Promise<{ pushRegistered: boolean; reason?: string }> {
@@ -136,9 +153,11 @@ async function registerPushSubscription(
     if (!publicKey || !vapidRes?.data?.configured) {
       return {
         pushRegistered: false,
-        reason: "Notifikasi tab aktif siap; kunci Web Push server belum aktif.",
+        reason: "Notifikasi tab aktif siap; kunci Web Push (VAPID) server belum aktif.",
       };
     }
+
+    const expectedKey = urlBase64ToUint8Array(publicKey);
 
     const registration = await withTimeout(
       navigator.serviceWorker.register("/sw.js", { scope: "/" }),
@@ -152,24 +171,35 @@ async function registerPushSubscription(
       5000,
       "Cek langganan push"
     );
+
+    // Jika subscription lama terdaftar dengan VAPID key berbeda (mis. pindah dari localhost ke server live),
+    // bersihkan dulu lalu daftar ulang agar tidak terkena error VapidPkHashMismatch.
+    if (
+      subscription &&
+      subscription.options?.applicationServerKey &&
+      !sameApplicationServerKey(subscription.options.applicationServerKey, expectedKey)
+    ) {
+      await subscription.unsubscribe().catch(() => undefined);
+      subscription = null;
+    }
+
     if (!subscription) {
       try {
         subscription = await withTimeout(
           registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey),
+            applicationServerKey: expectedKey,
           }),
           7000,
           "Langganan push browser"
         );
       } catch {
-        // Jika subscription lama korup/kunci VAPID berubah, coba bersihkan lalu daftar ulang
         const stale = await registration.pushManager.getSubscription().catch(() => null);
         if (stale) await stale.unsubscribe().catch(() => undefined);
         subscription = await withTimeout(
           registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey),
+            applicationServerKey: expectedKey,
           }),
           7000,
           "Langganan ulang push browser"

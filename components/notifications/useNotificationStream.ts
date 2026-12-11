@@ -9,6 +9,8 @@ import { showOsNotification } from "@/lib/pushNotifications";
 
 export type NotificationMode = "admin" | "customer";
 
+const EMPTY_ITEMS: NotificationItem[] = [];
+
 export function useNotificationStream(mode: NotificationMode, enabled = true) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -24,25 +26,33 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const announceIncoming = useCallback((incoming: NotificationItem, fireOsPush = true) => {
-    setToasts((prev) => {
-      if (prev.some((t) => t.id === incoming.id)) return prev;
-      return [incoming, ...prev].slice(0, 3);
-    });
-    if (typeof window !== "undefined") {
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== incoming.id));
-      }, 6500);
-    }
-    if (fireOsPush) {
-      void showOsNotification(
-        incoming.judul,
-        incoming.pesan,
-        incoming.actionUrl,
-        `soju-notif-${incoming.id}`
-      );
-    }
-  }, []);
+  const announceIncoming = useCallback(
+    (incoming: NotificationItem, fireOsPush = true) => {
+      setToasts((prev) => {
+        if (prev.some((t) => t.id === incoming.id)) return prev;
+        return [incoming, ...prev].slice(0, 3);
+      });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("soju:notification", {
+            detail: { mode, notification: incoming },
+          })
+        );
+        window.setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== incoming.id));
+        }, 6500);
+      }
+      if (fireOsPush) {
+        void showOsNotification(
+          incoming.judul,
+          incoming.pesan,
+          incoming.actionUrl,
+          `soju-notif-${incoming.id}`
+        );
+      }
+    },
+    [mode]
+  );
 
   const refresh = useCallback(
     async (silent = false) => {
@@ -85,7 +95,6 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
     sseConnectedRef.current = false;
 
     if (!enabled) {
-      setItems([]);
       return;
     }
 
@@ -150,22 +159,29 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
     };
 
     // Muat awal (sekaligus refresh token cookie bila perlu), lalu buka SSE
-    void refresh(false).then(() => {
-      if (!disposed && !stoppedRef.current) {
-        connectSse();
-      }
-    });
+    const initTimer = window.setTimeout(() => {
+      void refresh(false).then(() => {
+        if (!disposed && !stoppedRef.current) {
+          connectSse();
+        }
+      });
+    }, 0);
 
-    // Polling pengaman ringan: 6 dtk saat SSE putus, 20 dtk saat SSE aktif
+    // Polling pengaman ringan: aktif tiap 6 detik saat tab terbuka agar tetap realtime meski SSE putus
     const pollInterval = window.setInterval(() => {
       if (disposed || stoppedRef.current || document.visibilityState === "hidden") return;
       void refresh(true);
-    }, 8000);
+    }, 6000);
 
     const onFocus = () => {
-      if (!disposed && !stoppedRef.current) {
-        void refresh(true);
-      }
+      if (disposed || stoppedRef.current) return;
+      void refresh(true).then(() => {
+        // Pulihkan SSE otomatis setelah tab kembali fokus (mis. pasca cold-start server cloud)
+        if (!disposed && !stoppedRef.current && !sseConnectedRef.current) {
+          reconnectAttempt = 0;
+          connectSse();
+        }
+      });
     };
     window.addEventListener("focus", onFocus);
 
@@ -173,13 +189,18 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
       disposed = true;
       sseConnectedRef.current = false;
       source?.close();
+      window.clearTimeout(initTimer);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       window.clearInterval(pollInterval);
       window.removeEventListener("focus", onFocus);
     };
   }, [announceIncoming, client.streamUrl, enabled, refresh]);
 
-  const unread = useMemo(() => items.filter((n) => !n.dibacaPada).length, [items]);
+  const effectiveItems = enabled ? items : EMPTY_ITEMS;
+  const unread = useMemo(
+    () => effectiveItems.filter((n) => !n.dibacaPada).length,
+    [effectiveItems]
+  );
 
   const markRead = useCallback(
     async (id: number) => {
@@ -197,7 +218,7 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
   }, [client]);
 
   return {
-    items,
+    items: effectiveItems,
     unread,
     loading,
     toasts,

@@ -260,13 +260,23 @@ export default function CustomerPaymentVerificationPage() {
         void tick();
       }
     };
+    const onNotif = (evt: Event) => {
+      const detail = (evt as CustomEvent<{
+        notification?: { tipe?: string };
+      }>).detail;
+      if (String(detail?.notification?.tipe || "").toUpperCase() === "PEMBAYARAN_LUNAS") {
+        void tick();
+      }
+    };
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("soju:notification", onNotif);
 
     return () => {
       window.clearInterval(interval);
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("soju:notification", onNotif);
     };
   }, [isPending, order?.id, verifyWithMidtrans]);
 

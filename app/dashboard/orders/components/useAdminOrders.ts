@@ -60,53 +60,39 @@ export function useAdminOrders() {
     };
   }, [load]);
 
+  // Dengarkan event terpadu dari NotificationBellMenu / useNotificationStream (tanpa membuka koneksi SSE ganda)
   useEffect(() => {
-    if (isDemoPreviewSession()) return;
-    let source: EventSource | null = null;
-    let reconnectTimer: number | null = null;
-    let attempts = 0;
-    let disposed = false;
+    if (isDemoPreviewSession() || typeof window === "undefined") return;
 
-    const connect = () => {
-      if (disposed) return;
-      try {
-        source = new EventSource(api.notifications.streamUrl, {
-          withCredentials: true,
-        });
-        source.onopen = () => {
-          attempts = 0;
-        };
-        source.addEventListener("notification", (evt) => {
-          try {
-            const payload = JSON.parse((evt as MessageEvent).data || "{}");
-            if (
-              payload?.tipe === "PEMBAYARAN_LUNAS" ||
-              payload?.tipe === "PESANAN_BARU"
-            ) {
-              void load();
-            }
-          } catch {
-            void load();
-          }
-        });
-        source.onerror = () => {
-          source?.close();
-          source = null;
-          if (disposed || attempts >= 5) return;
-          const delay = Math.min(12000, 3000 * Math.pow(2, attempts));
-          attempts += 1;
-          reconnectTimer = window.setTimeout(connect, delay);
-        };
-      } catch {
-        // Fallback polling 6 detik sudah aktif
+    const onNotif = (evt: Event) => {
+      const detail = (evt as CustomEvent<{
+        mode?: string;
+        notification?: { tipe?: string };
+      }>).detail;
+      if (detail?.mode && detail.mode !== "admin") return;
+      const tipe = String(detail?.notification?.tipe || "").toUpperCase();
+      if (tipe === "PEMBAYARAN_LUNAS" || tipe === "PESANAN_BARU") {
+        void load({ sync: false, silent: true });
       }
     };
 
-    connect();
+    const onOrderUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ orderId?: number; status?: string }>).detail;
+      if (detail?.orderId && detail?.status) {
+        setOrders((prev) =>
+          prev.map((item) =>
+            item.id === detail.orderId ? { ...item, status: detail.status! } : item
+          )
+        );
+      }
+      void load({ sync: false, silent: true });
+    };
+
+    window.addEventListener("soju:notification", onNotif);
+    window.addEventListener("soju:order-updated", onOrderUpdated);
     return () => {
-      disposed = true;
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      source?.close();
+      window.removeEventListener("soju:notification", onNotif);
+      window.removeEventListener("soju:order-updated", onOrderUpdated);
     };
   }, [load]);
 

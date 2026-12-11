@@ -97,23 +97,31 @@ export function NotificationBellMenu({
   useDismiss(open, close, ref);
 
   useEffect(() => {
-    const perm = getNotificationPermission();
-    setPushPermission(perm);
+    if (typeof window === "undefined") return;
+    let promptTimer: number | null = null;
+    const initTimer = window.setTimeout(() => {
+      const perm = getNotificationPermission();
+      setPushPermission(perm);
 
-    if (perm === "granted") {
-      // Pastikan langganan Web Push tersinkron ke DB backend untuk akun aktif
-      void syncWebPushIfGranted(mode);
-      return;
-    }
-
-    if (perm === "default" && typeof window !== "undefined") {
-      const last = Number(window.localStorage.getItem(PUSH_DISMISS_KEY) || "0");
-      const sevenDays = 7 * 86_400_000;
-      if (!last || Date.now() - last > sevenDays) {
-        const timer = window.setTimeout(() => setPromptVisible(true), 2000);
-        return () => window.clearTimeout(timer);
+      if (perm === "granted") {
+        // Pastikan langganan Web Push tersinkron ke DB backend untuk akun aktif
+        void syncWebPushIfGranted(mode);
+        return;
       }
-    }
+
+      if (perm === "default") {
+        const last = Number(window.localStorage.getItem(PUSH_DISMISS_KEY) || "0");
+        const sevenDays = 7 * 86_400_000;
+        if (!last || Date.now() - last > sevenDays) {
+          promptTimer = window.setTimeout(() => setPromptVisible(true), 2000);
+        }
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      if (promptTimer !== null) window.clearTimeout(promptTimer);
+    };
   }, [mode]);
 
   const shown = useMemo(
@@ -148,6 +156,13 @@ export function NotificationBellMenu({
     setPushNotice(null);
     try {
       await api.customerOrders.updateStatus(orderId, "DIPROSES");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("soju:order-updated", {
+            detail: { orderId, status: "DIPROSES" },
+          })
+        );
+      }
       if (!item.dibacaPada) {
         await markRead(item.id);
       }
@@ -211,14 +226,18 @@ export function NotificationBellMenu({
       const res = await notifClient.testPush();
       await refresh(true);
 
+      const webPushConfigured = res?.data?.webPush?.configured !== false;
       const webPushSucceeded = res?.data?.webPush?.succeeded ?? 0;
       if (pushPermission === "granted" && webPushSucceeded === 0) {
-        // Pastikan OS notification tetap langsung muncul walau Web Push VAPID sedang lokal/tanpa SW
         await showOsNotification(
           "Notifikasi SOJU Aktif!",
           mode === "admin"
             ? "Notifikasi pesanan masuk & pembayaran pelanggan siap digunakan."
-            : "Notifikasi status pesanan & promo SOJU siap digunakan."
+            : "Notifikasi status pesanan & promo SOJU siap digunakan.",
+          mode === "admin" ? "/dashboard/orders" : "/dashboard-customer/pesanan",
+          res?.data?.notification?.id
+            ? `soju-notif-${res.data.notification.id}`
+            : undefined
         );
       }
 
@@ -227,7 +246,9 @@ export function NotificationBellMenu({
         text:
           webPushSucceeded > 0
             ? `Tes push berhasil terkirim (${webPushSucceeded} perangkat).`
-            : "Tes notifikasi terkirim! Jika banner OS belum muncul, cek izin notifikasi browser di pengaturan OS.",
+            : !webPushConfigured
+              ? "Notifikasi in-app & tab aktif berjalan! (VAPID key belum diisi di env server untuk push saat browser tertutup)."
+              : "Tes notifikasi terkirim! Jika banner OS belum muncul, cek izin notifikasi browser di pengaturan OS.",
       });
     } catch {
       setPushNotice({
