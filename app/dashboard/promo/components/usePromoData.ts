@@ -46,7 +46,7 @@ export function usePromoData() {
   const [vNilai, setVNilai] = useState(10000);
   const [vMinBelanja, setVMinBelanja] = useState(50000);
   const [vMaksPotongan, setVMaksPotongan] = useState(0);
-  const [vStackable, setVStackable] = useState(false);
+  const [vStackable, setVStackable] = useState(true);
   const [vEndDays, setVEndDays] = useState("30");
 
   // Simulator state
@@ -65,11 +65,13 @@ export function usePromoData() {
     try {
       const [promoRes, prodRes] = await Promise.all([
         api.promos.getAll(),
-        api.products.getAll(),
+        api.products.getAll(undefined, true),
       ]);
       setRules(promoRes.data?.rules || []);
       setVouchers(promoRes.data?.vouchers || []);
-      const mappedProducts = (prodRes.data || []).map(
+      const mappedProducts = (prodRes.data || [])
+        .filter((p: { aktif?: boolean }) => p.aktif !== false)
+        .map(
         (p: {
           id: number;
           namaBarang: string;
@@ -157,7 +159,7 @@ export function usePromoData() {
     setVNilai(preset?.nilai ?? 10000);
     setVMinBelanja(preset?.minBelanja ?? 50000);
     setVMaksPotongan(0);
-    setVStackable(false);
+    setVStackable(true);
     setVEndDays(String(preset?.endDays ?? 30));
     setModalMode("voucher");
   };

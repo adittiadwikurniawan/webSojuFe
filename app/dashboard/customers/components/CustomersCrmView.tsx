@@ -151,6 +151,26 @@ export function CustomersCrmView() {
     }
   };
 
+  const handleTogglePromoConsent = async (customer: AdminCustomerItem) => {
+    setTogglingId(customer.id);
+    try {
+      const nextPromo = !customer.promosiDiizinkan;
+      await api.customersAdmin.updateCrm(customer.id, { promosiDiizinkan: nextPromo });
+      toast.success(
+        nextPromo
+          ? `Izin promo ${customer.nama} diaktifkan — siap menerima broadcast.`
+          : `Izin promo ${customer.nama} dinonaktifkan.`
+      );
+      await loadAll();
+    } catch (err) {
+      toast.error("Gagal mengubah izin promo pelanggan", {
+        description: humanizeApiError(err),
+      });
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleExportExcel = async () => {
     setExporting(true);
     try {
@@ -443,9 +463,22 @@ export function CustomersCrmView() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <span className="text-xs text-slate-500">
-                        {c.promosiDiizinkan ? "Izin Promo: Aktif" : "Izin Promo: Tidak"}
-                      </span>
+                      <button
+                        type="button"
+                        disabled={togglingId === c.id}
+                        onClick={() => void handleTogglePromoConsent(c)}
+                        className={`inline-flex min-h-9 items-center rounded-lg border px-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                          c.promosiDiizinkan
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        }`}
+                      >
+                        {togglingId === c.id
+                          ? "Menyimpan…"
+                          : c.promosiDiizinkan
+                            ? "Izin Promo: Aktif"
+                            : "Izin Promo: Tidak (Klik Aktifkan)"}
+                      </button>
                       <button
                         type="button"
                         disabled={loadingDetail}

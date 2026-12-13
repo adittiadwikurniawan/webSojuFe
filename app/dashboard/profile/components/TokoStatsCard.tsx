@@ -22,7 +22,7 @@ export function TokoStatsCard() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.products.getAll().catch(() => ({ success: false, data: [] })),
+      api.products.getAll(undefined, true).catch(() => ({ success: false, data: [] })),
       api.customerOrders.getAll().catch(() => ({ success: false, data: [] })),
       api.customersAdmin.getSummary().catch(() => ({
         success: false,

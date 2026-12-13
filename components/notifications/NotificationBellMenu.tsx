@@ -98,7 +98,6 @@ export function NotificationBellMenu({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    let promptTimer: number | null = null;
     const initTimer = window.setTimeout(() => {
       const perm = getNotificationPermission();
       setPushPermission(perm);
@@ -106,21 +105,14 @@ export function NotificationBellMenu({
       if (perm === "granted") {
         // Pastikan langganan Web Push tersinkron ke DB backend untuk akun aktif
         void syncWebPushIfGranted(mode);
-        return;
       }
-
-      if (perm === "default") {
-        const last = Number(window.localStorage.getItem(PUSH_DISMISS_KEY) || "0");
-        const sevenDays = 7 * 86_400_000;
-        if (!last || Date.now() - last > sevenDays) {
-          promptTimer = window.setTimeout(() => setPromptVisible(true), 2000);
-        }
-      }
+      // Tidak memunculkan popup otomatis yang mengganggu — tombol aktifkan tetap
+      // tersedia rapi di dalam panel dropdown lonceng, sementara notifikasi in-app
+      // (SSE & toast) langsung berjalan otomatis tanpa perlu izin browser.
     }, 0);
 
     return () => {
       window.clearTimeout(initTimer);
-      if (promptTimer !== null) window.clearTimeout(promptTimer);
     };
   }, [mode]);
 

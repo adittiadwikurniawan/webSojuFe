@@ -61,6 +61,7 @@ export function CustomerDetailDrawer({
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [catatanCrm, setCatatanCrm] = useState("");
+  const [promosiDiizinkan, setPromosiDiizinkan] = useState(true);
   const [savingCrm, setSavingCrm] = useState(false);
   const [activeVoucher, setActiveVoucher] = useState<VoucherItem | null>(null);
   const [waKind, setWaKind] = useState<"followup" | "promo" | "thanks">("followup");
@@ -80,6 +81,7 @@ export function CustomerDetailDrawer({
     if (!customer) return;
     setTags(Array.isArray(customer.tags) ? customer.tags : []);
     setCatatanCrm(typeof customer.catatanCrm === "string" ? customer.catatanCrm : "");
+    setPromosiDiizinkan(Boolean(customer.promosiDiizinkan));
     setTagInput("");
 
     const defaultKind = customer.segmen === "AKTIF" ? "thanks" : "followup";
@@ -147,6 +149,7 @@ export function CustomerDetailDrawer({
       await api.customersAdmin.updateCrm(customer.id, {
         catatanCrm,
         tags,
+        promosiDiizinkan,
       });
       toast.success("Catatan & tag pelanggan tersimpan");
       onUpdated();
@@ -364,13 +367,23 @@ export function CustomerDetailDrawer({
               />
             </label>
 
+            <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-[13px] font-semibold text-slate-700">
+              <span>Izinkan Broadcast Promo &amp; Voucher</span>
+              <input
+                type="checkbox"
+                checked={promosiDiizinkan}
+                onChange={(e) => setPromosiDiizinkan(e.target.checked)}
+                className="size-5 accent-[#1565F5]"
+              />
+            </label>
+
             <button
               type="button"
               disabled={savingCrm}
               onClick={() => void handleSaveCrm()}
               className="mt-3 min-h-11 w-full rounded-xl bg-[#1E3A8A] px-4 text-[14px] font-bold text-white transition hover:bg-[#1565F5] disabled:opacity-50"
             >
-              {savingCrm ? "Menyimpan…" : "Simpan Tag & Catatan"}
+              {savingCrm ? "Menyimpan…" : "Simpan Pengaturan CRM"}
             </button>
           </div>
 

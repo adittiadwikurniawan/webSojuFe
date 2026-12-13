@@ -57,14 +57,14 @@ export function PushPermissionModal({
               type="button"
               disabled={busy}
               onClick={onEnable}
-              className="inline-flex h-9 items-center justify-center rounded-xl bg-[#1565F5] px-3.5 text-xs font-bold text-white transition hover:bg-[#0B57D0] disabled:opacity-60"
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-xl bg-[#1565F5] px-3.5 text-xs font-bold text-white transition hover:bg-[#0B57D0] disabled:opacity-60"
             >
               {busy ? "Mengaktifkan…" : "Aktifkan Sekarang"}
             </button>
             <button
               type="button"
               onClick={onDismiss}
-              className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
               Nanti Saja
             </button>

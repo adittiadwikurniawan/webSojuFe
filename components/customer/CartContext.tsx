@@ -43,13 +43,19 @@ function cartKey(productId: number | string, varian: string, catatan: string) {
 }
 
 function fromApiItem(item: CustomerCartItem): CartItem {
+  const harga = Number(item.harga || 0);
+  const hargaNormal =
+    item.hargaNormal !== undefined && Number(item.hargaNormal) > 0
+      ? Number(item.hargaNormal)
+      : harga;
   return {
     key: cartKey(item.productId, item.varian || "", item.catatan || ""),
     productId: item.productId,
     nama: item.nama || "Menu",
     varian: item.varian || "",
     jumlah: Math.min(MAX_QTY, Math.max(1, Number(item.jumlah) || 1)),
-    harga: Number(item.harga || 0),
+    harga,
+    hargaNormal,
     satuan: item.satuan || "",
     catatan: item.catatan || "",
     gambar: item.gambar || null,
@@ -69,16 +75,15 @@ function resolveProductUnitPrice(product: any, varian: string): { harga: number;
     ? Number(matchedVariant.harga || product?.hargaDefault || 0)
     : Number(product?.hargaDefault || 0);
 
+  const rawPromoCandidate =
+    product?.promo?.hargaPromo ??
+    product?.promoTerbaik?.hargaSetelahPromo ??
+    product?.hargaPromo;
+  const parsedPromo = Number(rawPromoCandidate);
   const promoPrice =
-    product?.promoTerbaik?.hargaSetelahPromo !== undefined &&
-    Number(product.promoTerbaik.hargaSetelahPromo) > 0 &&
-    Number(product.promoTerbaik.hargaSetelahPromo) < basePrice
-      ? Number(product.promoTerbaik.hargaSetelahPromo)
-      : product?.hargaPromo !== undefined &&
-          Number(product.hargaPromo) > 0 &&
-          Number(product.hargaPromo) < basePrice
-        ? Number(product.hargaPromo)
-        : basePrice;
+    Number.isFinite(parsedPromo) && parsedPromo > 0 && parsedPromo < basePrice
+      ? parsedPromo
+      : basePrice;
 
   return { harga: promoPrice, hargaNormal: basePrice };
 }

@@ -13,7 +13,17 @@ export type CustomerProfile = {
   dibuatPada?: string;
   emailTerverifikasiPada?: string | null;
 };
-export type CustomerCartItem = { productId: number; nama?: string; varian: string; jumlah: number; catatan: string; harga?: number; satuan?: string; gambar?: string | null };
+export type CustomerCartItem = {
+  productId: number;
+  nama?: string;
+  varian: string;
+  jumlah: number;
+  catatan: string;
+  harga?: number;
+  hargaNormal?: number;
+  satuan?: string;
+  gambar?: string | null;
+};
 
 export interface CustomerAvailableVoucher {
   kode: string;
@@ -108,7 +118,14 @@ async function request<T>(path: string, options: RequestInit = {}, requiresAuth 
 
 export const customerApi = {
   isAuthenticated: () => Boolean(customerToken.get()),
-  register: async (data: { nama: string; email: string; noTelepon: string; alamat: string; password: string }) => {
+  register: async (data: {
+    nama: string;
+    email: string;
+    noTelepon: string;
+    alamat: string;
+    password: string;
+    promosiDiizinkan?: boolean;
+  }) => {
     const result = await request<{ success: boolean; data: { token: string; refreshToken?: string; customer: CustomerProfile } }>("/auth/daftar", { method: "POST", body: JSON.stringify(data) }, false);
     customerToken.set("1");
     return result;

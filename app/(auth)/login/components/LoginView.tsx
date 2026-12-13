@@ -201,6 +201,7 @@ export function LoginView() {
         noTelepon: trimmedPhone,
         alamat: trimmedAlamat,
         password,
+        promosiDiizinkan: true,
       });
       await mergeGuestCartToServer();
       const nextPath = resolveSafeNextPath();

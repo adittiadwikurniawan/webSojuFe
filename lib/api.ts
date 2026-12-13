@@ -1079,7 +1079,12 @@ export const customersAdminApi = {
 
   updateCrm: (
     id: number,
-    payload: { catatanCrm?: string; tags?: string[]; tanggalLahir?: string | null }
+    payload: {
+      catatanCrm?: string;
+      tags?: string[];
+      tanggalLahir?: string | null;
+      promosiDiizinkan?: boolean;
+    }
   ) =>
     apiRequest<{ success: boolean; data: AdminCustomerItem; message?: string }>(
       `/customers/${id}/crm`,
