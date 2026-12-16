@@ -137,7 +137,35 @@ export const authApi = {
     return apiRequest<{ success: boolean; data: any }>('/auth/me');
   },
 
-  updateMe: async (data: { nama: string; email: string }) => apiRequest<{ success: boolean; data: any }>('/auth/me', { method: 'PATCH', body: JSON.stringify(data) }),
+  updateMe: async (data: { nama: string; email: string; noTelepon?: string | null }) =>
+    apiRequest<{ success: boolean; data: any }>('/auth/me', { method: 'PATCH', body: JSON.stringify(data) }),
+  uploadAvatar: async (file: File) => {
+    const formData = new FormData();
+    formData.append('gambar', file);
+    let response = await fetch(`${API_BASE_URL}/auth/me/avatar`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    if (response.status === 401 && (await tryRefreshAdminSession())) {
+      const retryData = new FormData();
+      retryData.append('gambar', file);
+      response = await fetch(`${API_BASE_URL}/auth/me/avatar`, {
+        method: 'POST',
+        credentials: 'include',
+        body: retryData,
+      });
+    }
+    const body = await response.json().catch(() => ({ message: 'Gagal mengunggah foto profil' }));
+    if (!response.ok) {
+      throw new ApiError(body.message || 'Gagal mengunggah foto profil', response.status);
+    }
+    return body as { success: boolean; data: any; message?: string };
+  },
+  deleteAvatar: async () =>
+    apiRequest<{ success: boolean; data: any; message?: string }>('/auth/me/avatar', {
+      method: 'DELETE',
+    }),
   changePassword: async (passwordLama: string, passwordBaru: string) => apiRequest<{ success: boolean; message?: string }>('/auth/change-password', { method: 'POST', body: JSON.stringify({ passwordLama, passwordBaru }) }),
   forgotPassword: async (email: string) =>
     apiRequest<{ success: boolean; data: null; message?: string }>('/auth/forgot-password', {

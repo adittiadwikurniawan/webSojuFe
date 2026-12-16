@@ -41,6 +41,8 @@ export function ProfileView() {
             id: res.data.id,
             nama: res.data.nama || prev.nama,
             email: res.data.email || prev.email,
+            telepon: res.data.noTelepon || "",
+            fotoProfilUrl: res.data.fotoProfilUrl || null,
             peran: res.data.peran,
             jabatan: res.data.peran === "SUPER_ADMIN" ? "Super Admin" : "Admin",
           }));
@@ -59,8 +61,20 @@ export function ProfileView() {
 
   const handleSimpan = async () => {
     try {
-      const result = await api.auth.updateMe({ nama: user.nama, email: user.email });
-      setUser((prev) => ({ ...prev, id: result.data.id, peran: result.data.peran, nama: result.data.nama, email: result.data.email }));
+      const result = await api.auth.updateMe({
+        nama: user.nama,
+        email: user.email,
+        noTelepon: user.telepon.trim() || null,
+      });
+      setUser((prev) => ({
+        ...prev,
+        id: result.data.id,
+        peran: result.data.peran,
+        nama: result.data.nama,
+        email: result.data.email,
+        telepon: result.data.noTelepon || "",
+        fotoProfilUrl: result.data.fotoProfilUrl || null,
+      }));
       window.dispatchEvent(new CustomEvent("soju-profile-updated", { detail: result.data }));
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2200);

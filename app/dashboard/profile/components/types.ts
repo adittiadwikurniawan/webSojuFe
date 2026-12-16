@@ -3,6 +3,7 @@ export interface UserData {
   nama: string;
   email: string;
   telepon: string;
+  fotoProfilUrl?: string | null;
   jabatan: string;
   toko: string;
   peran?: "ADMIN" | "SUPER_ADMIN";

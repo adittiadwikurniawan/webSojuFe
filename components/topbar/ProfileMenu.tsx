@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, getImageUrl } from "@/lib/api";
 import { Icon, type IconName } from "./Icon";
 import { useDismiss } from "./useDismiss";
 
@@ -12,6 +12,7 @@ type ProfileUser = {
   role: string;
   email: string;
   initials: string;
+  avatarUrl?: string;
 };
 
 function computeInitials(name: string): string {
@@ -38,7 +39,7 @@ export function ProfileMenu() {
   useEffect(() => {
     let active = true;
 
-    const applyUserData = (data?: { nama?: string; email?: string; peran?: string }) => {
+    const applyUserData = (data?: { nama?: string; email?: string; peran?: string; fotoProfilUrl?: string | null }) => {
       if (!active || !data) return;
       const name = String(data.nama || "Admin").trim() || "Admin";
       const email = String(data.email || "-").trim() || "-";
@@ -47,6 +48,7 @@ export function ProfileMenu() {
         email,
         role: formatRoleLabel(data.peran),
         initials: computeInitials(name),
+        avatarUrl: getImageUrl(data.fotoProfilUrl),
       });
     };
 
@@ -83,9 +85,17 @@ export function ProfileMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 text-left transition hover:bg-app"
       >
-        <span className="flex size-[38px] items-center justify-center rounded-full bg-[linear-gradient(160deg,#FFB547,#F08A00)] text-[13px] font-extrabold text-white">
-          {user.initials}
-        </span>
+        {user.avatarUrl ? (
+          <img
+            src={user.avatarUrl}
+            alt={user.name}
+            className="size-[38px] shrink-0 rounded-full border border-line object-cover"
+          />
+        ) : (
+          <span className="flex size-[38px] items-center justify-center rounded-full bg-[linear-gradient(160deg,#FFB547,#F08A00)] text-[13px] font-extrabold text-white">
+            {user.initials}
+          </span>
+        )}
         <span className="hidden sm:block">
           <span className="block text-[13.5px] font-bold leading-tight">{user.name}</span>
           <span className="block text-[11px] text-muted">{user.role}</span>
