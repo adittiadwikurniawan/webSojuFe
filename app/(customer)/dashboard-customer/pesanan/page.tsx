@@ -640,41 +640,76 @@ function CustomerOrdersContent() {
                 </button>
               </div>
 
-              {showReceipt && (
-                <div className="mt-4 rounded-2xl border-2 border-dashed border-[#A7F3D0] bg-[#F8FFFB] p-5 text-[13.5px] text-[#064E3B]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#A7F3D0] pb-3">
+              {showReceipt && (() => {
+                const isPaid = order.paymentStatus === "PAID";
+                const isExpiredOrFailed =
+                  order.paymentStatus === "EXPIRED" ||
+                  order.paymentStatus === "FAILED" ||
+                  order.status === "DIBATALKAN";
+                const receiptBorder = isPaid
+                  ? "border-[#A7F3D0] bg-[#F8FFFB] text-[#064E3B]"
+                  : isExpiredOrFailed
+                    ? "border-[#FECACA] bg-[#FEF2F2] text-[#7F1D1D]"
+                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#78350F]";
+                const receiptDivider = isPaid
+                  ? "border-[#A7F3D0]"
+                  : isExpiredOrFailed
+                    ? "border-[#FECACA]"
+                    : "border-[#FDE68A]";
+                const paymentBadgeText = isPaid
+                  ? `LUNAS${methodLabel ? ` (${String(methodLabel).toUpperCase()})` : ""}`
+                  : isExpiredOrFailed
+                    ? "KEDALUWARSA / DIBATALKAN"
+                    : "MENUNGGU PEMBAYARAN";
+                const stageHint = isExpiredOrFailed
+                  ? "Pesanan dibatalkan atau batas waktu pembayaran telah berakhir."
+                  : !isPaid
+                    ? "Menunggu pembayaran Midtrans atau konfirmasi admin. Selesaikan pembayaran lalu klik Cek Status."
+                    : order.status === "DIPROSES"
+                      ? "Pembayaran lunas dan pesanan sedang disiapkan oleh dapur SOJU."
+                      : order.status === "SELESAI"
+                        ? "Pesanan telah selesai. Terima kasih telah berbelanja di SOJU!"
+                        : "Pembayaran sudah lunas. Pesanan masuk antrean dan menunggu konfirmasi dapur SOJU.";
+
+                return (
+                <div className={`mt-4 rounded-2xl border-2 border-dashed p-5 text-[13.5px] ${receiptBorder}`}>
+                  <div className={`flex flex-wrap items-center justify-between gap-2 border-b border-dashed pb-3 ${receiptDivider}`}>
                     <div>
-                      <p className="text-[15px] font-extrabold tracking-tight text-[#065F46]">
-                        STRUK DIGITAL SOJU
+                      <p className="text-[15px] font-extrabold tracking-tight">
+                        STRUK DIGITAL SOJU FnB
                       </p>
-                      <p className="font-mono text-xs text-[#047857]">{order.kode}</p>
+                      <p className="font-mono text-xs opacity-80">{order.kode}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="rounded-lg border border-[#059669] bg-white px-3 py-1.5 text-xs font-bold text-[#047857] transition hover:bg-[#ECFDF5] print:hidden"
+                      className="rounded-lg border border-current/30 bg-white px-3 py-1.5 text-xs font-bold transition hover:bg-white/80 print:hidden"
                     >
                       Cetak Struk
                     </button>
                   </div>
 
+                  <div className="mt-3 rounded-xl bg-white/80 px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed">
+                    {stageHint}
+                  </div>
+
                   <div className="mt-3 space-y-1.5">
                     <p>
-                      Status Pembayaran:{" "}
-                      <strong className="text-[#047857]">
-                        LUNAS{methodLabel ? ` (${String(methodLabel).toUpperCase()})` : ""}
-                      </strong>
+                      Status Pembayaran: <strong>{paymentBadgeText}</strong>
                     </p>
                     <p>
                       Status Pesanan: <strong>{statusLabel[order.status] || order.status}</strong>
                     </p>
+                    {order.namaPenerima && <p>Penerima: {order.namaPenerima}</p>}
+                    {order.noTelepon && <p>No. HP: {order.noTelepon}</p>}
                     {order.paidAt && (
                       <p>Waktu Bayar: {new Date(order.paidAt).toLocaleString("id-ID")}</p>
                     )}
                     {order.alamat && <p>Pengiriman: {order.alamat}</p>}
+                    {order.catatan && <p>Catatan: {order.catatan}</p>}
                   </div>
 
-                  <div className="my-3 space-y-1 border-y border-dashed border-[#A7F3D0] py-2.5">
+                  <div className={`my-3 space-y-1 border-y border-dashed py-2.5 ${receiptDivider}`}>
                     {(order.item || []).map((item: any) => (
                       <div key={item.id} className="flex justify-between gap-2 text-[13px]">
                         <span>
@@ -691,13 +726,14 @@ function CustomerOrdersContent() {
                       <span>Ongkos Kirim</span>
                       <span className="font-semibold">Gratis (Rp 0)</span>
                     </div>
-                    <div className="flex justify-between text-[15px] font-extrabold text-[#065F46]">
-                      <span>Total Dibayar</span>
+                    <div className="flex justify-between text-[15px] font-extrabold">
+                      <span>{isPaid ? "Total Dibayar" : "Total Tagihan"}</span>
                       <span className="tabular-nums">{money(order.total)}</span>
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </article>
           );
         })
