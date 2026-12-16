@@ -1312,11 +1312,13 @@ export const notificationsApi = {
   markRead: (id: number) =>
     apiRequest<{ success: boolean; data: NotificationItem }>(`/notifications/${id}/read`, {
       method: 'PATCH',
+      body: JSON.stringify({}),
     }),
 
   markAllRead: () =>
     apiRequest<{ success: boolean; data: { updatedCount: number } }>('/notifications/read-all', {
       method: 'PATCH',
+      body: JSON.stringify({}),
     }),
 
   testPush: () =>

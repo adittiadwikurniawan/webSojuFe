@@ -266,10 +266,12 @@ export const customerApi = {
     markRead: (id: number) =>
       request<{ success: boolean; data: any }>(`/notifications/${id}/read`, {
         method: "PATCH",
+        body: JSON.stringify({}),
       }),
     markAllRead: () =>
       request<{ success: boolean; data: { updatedCount: number } }>("/notifications/read-all", {
         method: "PATCH",
+        body: JSON.stringify({}),
       }),
     testPush: () =>
       request<{

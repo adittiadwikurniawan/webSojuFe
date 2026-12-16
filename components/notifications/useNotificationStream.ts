@@ -17,6 +17,8 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
   const stoppedRef = useRef(false);
   const primedRef = useRef(false);
   const seenIdsRef = useRef<Set<number>>(new Set());
+  const locallyReadIdsRef = useRef<Set<number>>(new Set());
+  const markedAllReadAtRef = useRef<number | null>(null);
   const sseConnectedRef = useRef(false);
 
   const client = mode === "admin" ? api.notifications : customerApi.notifications;
@@ -60,7 +62,21 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
       try {
         const res = await client.getAll({ limit: 40 });
         if (res.success && Array.isArray(res.data?.notifications)) {
-          const list = res.data.notifications;
+          const markedAllAt = markedAllReadAtRef.current;
+          const nowIso = new Date().toISOString();
+          const list = res.data.notifications.map((n) => {
+            if (n.dibacaPada) {
+              locallyReadIdsRef.current.delete(n.id);
+              return n;
+            }
+            const createdMs = Date.parse(n.dibuatPada);
+            const coveredByReadAll =
+              markedAllAt !== null && Number.isFinite(createdMs) && createdMs <= markedAllAt;
+            if (locallyReadIdsRef.current.has(n.id) || coveredByReadAll) {
+              return { ...n, dibacaPada: markedAllAt ? new Date(markedAllAt).toISOString() : nowIso };
+            }
+            return n;
+          });
           if (!primedRef.current) {
             for (const n of list) seenIdsRef.current.add(n.id);
             primedRef.current = true;
@@ -203,16 +219,34 @@ export function useNotificationStream(mode: NotificationMode, enabled = true) {
   const markRead = useCallback(
     async (id: number) => {
       const nowIso = new Date().toISOString();
+      locallyReadIdsRef.current.add(id);
       setItems((prev) => prev.map((n) => (n.id === id ? { ...n, dibacaPada: nowIso } : n)));
-      await client.markRead(id).catch(() => undefined);
+      try {
+        await client.markRead(id);
+      } catch {
+        await new Promise((r) => setTimeout(r, 400));
+        await client.markRead(id).catch(() => undefined);
+      }
     },
     [client]
   );
 
   const markAllRead = useCallback(async () => {
-    const nowIso = new Date().toISOString();
-    setItems((prev) => prev.map((n) => ({ ...n, dibacaPada: n.dibacaPada ?? nowIso })));
-    await client.markAllRead().catch(() => undefined);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    markedAllReadAtRef.current = nowMs;
+    setItems((prev) =>
+      prev.map((n) => {
+        if (!n.dibacaPada) locallyReadIdsRef.current.add(n.id);
+        return { ...n, dibacaPada: n.dibacaPada ?? nowIso };
+      })
+    );
+    try {
+      await client.markAllRead();
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+      await client.markAllRead().catch(() => undefined);
+    }
   }, [client]);
 
   return {

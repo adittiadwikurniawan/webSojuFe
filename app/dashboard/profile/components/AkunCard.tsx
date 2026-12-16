@@ -121,8 +121,9 @@ export function AkunCard({ user, onUser, onSave }: AkunCardProps) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Nama Lengkap" type="text" required value={user.nama} onChange={(v) => onUser({ ...user, nama: v })} />
         <Field label="Peran" type="text" value={user.peran === "SUPER_ADMIN" ? "Super Admin" : "Admin"} disabled />
-        <Field label="Email" type="text" required value={user.email} onChange={(v) => onUser({ ...user, email: v })} />
-        <Field label="No. Telepon / WhatsApp" type="text" value={user.telepon} onChange={(v) => onUser({ ...user, telepon: v })} placeholder="Contoh: 081234567890" />
+        <div className="md:col-span-2">
+          <Field label="Email" type="text" required value={user.email} onChange={(v) => onUser({ ...user, email: v })} />
+        </div>
       </div>
 
       <div className="flex justify-end pt-1">
