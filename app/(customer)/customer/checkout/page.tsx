@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, ShieldCheck, Store, Ticket, Trash2, Truck } from "@/components/ui/Icons";
 import { useCart } from "@/components/customer/CartContext";
@@ -30,6 +30,11 @@ export default function CheckoutPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const checkoutIdempotencyKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    checkoutIdempotencyKeyRef.current = null;
+  }, [cart.items, appliedVoucherCode, alamat, deliveryMode]);
 
   useEffect(() => {
     if (!customerApi.isAuthenticated()) {
@@ -123,7 +128,18 @@ export default function CheckoutPage() {
         (appliedVoucherCode && !pricingPreview?.alasanVoucherDitolak
           ? appliedVoucherCode
           : undefined);
-      const result = await customerApi.checkout(finalAlamat, activeVoucher);
+      if (!checkoutIdempotencyKeyRef.current) {
+        checkoutIdempotencyKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+      const result = await customerApi.checkout(
+        finalAlamat,
+        activeVoucher,
+        checkoutIdempotencyKeyRef.current
+      );
+      checkoutIdempotencyKeyRef.current = null;
       const createdOrderId: number | undefined = result?.data?.id;
       cart.clearCart();
       if (createdOrderId) {

@@ -193,9 +193,10 @@ export const customerApi = {
         items: params?.items,
       }),
     }),
-  checkout: (alamat?: string, voucherKode?: string) =>
+  checkout: (alamat?: string, voucherKode?: string, idempotencyKey?: string) =>
     request<{ success: boolean; data: any; message: string }>("/checkout", {
       method: "POST",
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
       body: JSON.stringify({
         alamat,
         voucherKode: voucherKode?.trim() || undefined,
