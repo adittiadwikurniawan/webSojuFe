@@ -209,16 +209,8 @@ export function LoginView() {
         nextPath &&
         (nextPath.startsWith("/dashboard-customer") || nextPath.startsWith("/customer"))
           ? nextPath
-          : "/dashboard-customer/pesanan";
-      const params = new URLSearchParams({
-        state: "welcome",
-        nama: trimmedNama,
-        email: trimmedEmail,
-      });
-      if (destination !== "/dashboard-customer/pesanan") {
-        params.set("next", destination);
-      }
-      router.replace(`/customer/verifikasi-email?${params.toString()}`);
+          : "/customer";
+      router.replace(destination);
     } catch (err: unknown) {
       setError(
         humanizeApiError(err, "Pendaftaran belum berhasil. Silakan periksa data Anda.")
